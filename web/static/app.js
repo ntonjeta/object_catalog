@@ -51,15 +51,6 @@ busyDialog: document.getElementById("busy-dialog"),
     busyUntil: document.getElementById("busy-until"),
     busyError: document.getElementById("busy-error"),
     busySave: document.getElementById("busy-save"),
-    reserveDialog: document.getElementById("reserve-dialog"),
-    reserveForm: document.getElementById("reserve-form"),
-    reserveDialogTitle: document.getElementById("reserve-dialog-title"),
-    reserveObjectId: document.getElementById("reserve-object-id"),
-    reserveFrom: document.getElementById("reserve-from"),
-    reserveUntil: document.getElementById("reserve-until"),
-    reserveError: document.getElementById("reserve-error"),
-    reserveSave: document.getElementById("reserve-save"),
-    reservationsList: document.getElementById("reservations-list"),
     categoryDialog: document.getElementById("category-dialog"),
     categoryForm: document.getElementById("category-form"),
     categoryDialogTitle: document.getElementById("category-dialog-title"),
@@ -234,7 +225,6 @@ busyDialog: document.getElementById("busy-dialog"),
     closeDialog(elements.loginDialog);
     closeDialog(elements.objectDialog);
     closeDialog(elements.busyDialog);
-    closeDialog(elements.reserveDialog);
     closeDialog(elements.categoryDialog);
     closeDialog(elements.detailDialog);
   }
@@ -317,9 +307,6 @@ busyDialog: document.getElementById("busy-dialog"),
         ? `In prestito fino al ${formatDate(object.busy_until)}`
         : "In prestito";
       return el("span", "busy-badge", label);
-    }
-    if (object.reserved_from) {
-      return el("span", "reserved-badge", `Prenotato dal ${formatDate(object.reserved_from)}`);
     }
     return el("span", "available-badge", "Disponibile");
   }
@@ -608,8 +595,7 @@ busyDialog: document.getElementById("busy-dialog"),
     }
 
     for (const object of state.objects) {
-      const reserved = !object.busy && object.reserved_from;
-      const card = el("article", reserved ? "object-card object-card-reserved" : "object-card");
+      const card = el("article", "object-card");
       card.dataset.id = object.id;
       card.tabIndex = 0;
       card.setAttribute("role", "button");
@@ -678,21 +664,12 @@ busyDialog: document.getElementById("busy-dialog"),
         "aria-label",
         taken ? `Segna ${object.name} come restituito` : `Segna ${object.name} in prestito`,
       );
-      const reserveButton = el(
-        "button",
-        "button button-ghost button-small",
-        object.reserved_from ? "Cambia prenotazione" : "Prenota",
-      );
-      reserveButton.type = "button";
-      reserveButton.dataset.action = "reserve-object";
-      reserveButton.dataset.id = object.id;
-      reserveButton.setAttribute("aria-label", `Prenota ${object.name}`);
       const deleteButton = el("button", "button button-danger button-small", "Elimina");
       deleteButton.type = "button";
       deleteButton.dataset.action = "delete-object";
       deleteButton.dataset.id = object.id;
       deleteButton.setAttribute("aria-label", `Elimina ${object.name}`);
-      actions.append(editButton, busyButton, reserveButton, deleteButton);
+      actions.append(editButton, busyButton, deleteButton);
       footer.append(actions);
 
       body.append(footer);
@@ -899,58 +876,8 @@ busyDialog: document.getElementById("busy-dialog"),
         renderResultsHeading();
         renderActiveFilters();
         renderCategoryCards();
-        loadReservations();
       }
     }
-  }
-
-  async function loadReservations() {
-    if (!elements.reservationsList) {
-      return;
-    }
-    if (!state.user) {
-      elements.reservationsList.replaceChildren();
-      return;
-    }
-    let reserved = [];
-    try {
-      const data = await api("/api/objects?limit=100");
-      reserved = data.objects.filter((object) => object.reservation);
-    } catch (error) {
-      elements.reservationsList.replaceChildren(
-        el("p", "muted", `Impossibile caricare le prenotazioni: ${error.message}`),
-      );
-      return;
-    }
-    if (reserved.length === 0) {
-      elements.reservationsList.replaceChildren(
-        el("p", "muted", "Nessuna prenotazione attiva."),
-      );
-      return;
-    }
-    reserved.sort((a, b) => new Date(a.reservation.from) - new Date(b.reservation.from));
-    const rows = reserved.map((object) => {
-      const row = el("div", "reservation-row");
-      const info = el("div", "reservation-info");
-      info.append(el("span", "reservation-name", object.name));
-      const period = el(
-        "span",
-        "reservation-window",
-        `${formatDate(object.reservation.from)} → ${object.reservation.until ? formatDate(object.reservation.until) : "senza scadenza"}`,
-      );
-      info.append(period);
-      row.append(info);
-      const status = el("span", "reservation-status", object.reservation.status);
-      row.append(status);
-      const button = el("button", "button button-ghost button-small", "Modifica");
-      button.type = "button";
-      button.dataset.action = "reserve-object";
-      button.dataset.id = object.id;
-      button.setAttribute("aria-label", `Modifica la prenotazione di ${object.name}`);
-      row.append(button);
-      return row;
-    });
-    elements.reservationsList.replaceChildren(...rows);
   }
 
   function openLogin(message = "") {
@@ -1039,25 +966,6 @@ busyDialog: document.getElementById("busy-dialog"),
     hideFormError(elements.busyError);
     openDialog(elements.busyDialog);
     elements.busyUntil.focus();
-  }
-
-  function openReserveObject(id) {
-    const object = state.objects.find((item) => item.id === id);
-    if (!object) {
-      return;
-    }
-    elements.reserveForm.reset();
-    elements.reserveObjectId.value = object.id;
-    elements.reserveDialogTitle.textContent = `Prenota "${object.name}"`;
-    const minimum = new Date(Date.now() + 60 * 1000);
-    const suggested = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    elements.reserveFrom.min = toDateTimeLocal(minimum);
-    elements.reserveFrom.value = toDateTimeLocal(suggested);
-    elements.reserveUntil.min = toDateTimeLocal(minimum);
-    elements.reserveUntil.value = "";
-    hideFormError(elements.reserveError);
-    openDialog(elements.reserveDialog);
-    elements.reserveFrom.focus();
   }
 
   async function releaseObject(id) {
@@ -1217,10 +1125,6 @@ busyDialog: document.getElementById("busy-dialog"),
         ? `Unavailable until ${formatDate(object.busy_until)}`
         : "Unavailable";
       elements.detailBadges.append(el("span", "busy-badge", label));
-    } else if (object.reserved_from) {
-      elements.detailBadges.append(
-        el("span", "reserved-badge", `Reserved from ${formatDate(object.reserved_from)}`),
-      );
     }
 
     renderDetailGallery();
@@ -1485,44 +1389,6 @@ busyDialog: document.getElementById("busy-dialog"),
       }
     });
 
-    elements.reserveForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      hideFormError(elements.reserveError);
-      const fromValue = elements.reserveFrom.value;
-      const from = new Date(fromValue);
-      if (!fromValue || Number.isNaN(from.getTime()) || from.getTime() <= Date.now()) {
-        showFormError(elements.reserveError, "Scegli un inizio prenotazione futuro.");
-        elements.reserveFrom.focus();
-        return;
-      }
-      const untilValue = elements.reserveUntil.value;
-      const until = untilValue ? new Date(untilValue) : null;
-      if (until && Number.isNaN(until.getTime())) {
-        showFormError(elements.reserveError, "Scegli una fine prenotazione valida.");
-        elements.reserveUntil.focus();
-        return;
-      }
-      if (until && until.getTime() <= from.getTime()) {
-        showFormError(elements.reserveError, "La fine deve essere successiva all'inizio.");
-        elements.reserveUntil.focus();
-        return;
-      }
-      elements.reserveSave.disabled = true;
-      try {
-        await api(`/api/objects/${encodeURIComponent(elements.reserveObjectId.value)}/reservation`, {
-          method: "PATCH",
-          body: { from: from.toISOString(), until: until ? until.toISOString() : null },
-        });
-        showStatus("Oggetto prenotato.", "success");
-        closeDialog(elements.reserveDialog);
-        await loadObjects();
-      } catch (error) {
-        handleFormError(error, elements.reserveError, elements.reserveDialog);
-      } finally {
-        elements.reserveSave.disabled = false;
-      }
-    });
-
     elements.categoryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       hideFormError(elements.categoryError);
@@ -1711,8 +1577,6 @@ busyDialog: document.getElementById("busy-dialog"),
           openEditObject(button.dataset.id);
         } else if (button.dataset.action === "busy-object") {
           openBusyObject(button.dataset.id);
-        } else if (button.dataset.action === "reserve-object") {
-          openReserveObject(button.dataset.id);
         } else if (button.dataset.action === "release-object") {
           releaseObject(button.dataset.id);
         } else if (button.dataset.action === "delete-object") {
@@ -1736,13 +1600,6 @@ busyDialog: document.getElementById("busy-dialog"),
       }
       event.preventDefault();
       openDetail(card.dataset.id);
-    });
-
-    elements.reservationsList.addEventListener("click", (event) => {
-      const button = event.target.closest("button[data-action='reserve-object']");
-      if (button) {
-        openReserveObject(button.dataset.id);
-      }
     });
 
     elements.categoryList.addEventListener("click", (event) => {

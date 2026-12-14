@@ -100,19 +100,6 @@ func TestObjectIsBusyAt(t *testing.T) {
 	if (Object{Busy: true, BusyUntil: &past}).IsBusyAt(now) {
 		t.Fatal("object after expiry is busy")
 	}
-	start := now.Add(time.Hour)
-	confirmed := Object{Reservation: &Reservation{Status: ReservationConfirmed, From: start, Until: &until}}
-	if confirmed.EffectiveBusyAt(now) {
-		t.Fatal("object before reservation start is busy")
-	}
-	windowed := Object{Reservation: &Reservation{Status: ReservationConfirmed, From: past, Until: &until}}
-	if !windowed.EffectiveBusyAt(now) {
-		t.Fatal("object during reservation window is not busy")
-	}
-	pending := Object{Reservation: &Reservation{Status: ReservationPending, From: past, Until: &until}}
-	if pending.EffectiveBusyAt(now) {
-		t.Fatal("object with pending reservation is busy")
-	}
 }
 
 func TestObjectPhotoPathValidation(t *testing.T) {

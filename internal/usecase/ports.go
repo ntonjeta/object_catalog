@@ -31,13 +31,6 @@ type CategoryRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
-type ReservationRepository interface {
-	Create(ctx context.Context, reservation domain.Reservation) error
-	Update(ctx context.Context, reservation domain.Reservation) error
-	ByID(ctx context.Context, id string) (domain.Reservation, error)
-	ActiveByObject(ctx context.Context, objectID string) ([]domain.Reservation, error)
-}
-
 type ActivityFilter struct {
 	ObjectID string
 	Limit    int

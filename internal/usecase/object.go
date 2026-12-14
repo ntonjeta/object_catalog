@@ -15,15 +15,14 @@ const (
 )
 
 type Objects struct {
-	objects      ObjectRepository
-	categories   CategoryRepository
-	photos       PhotoStore
-	reservations ReservationRepository
-	activities   ActivityRepository
+	objects    ObjectRepository
+	categories CategoryRepository
+	photos     PhotoStore
+	activities ActivityRepository
 }
 
-func NewObjects(objects ObjectRepository, categories CategoryRepository, photos PhotoStore, reservations ReservationRepository, activities ActivityRepository) *Objects {
-	return &Objects{objects: objects, categories: categories, photos: photos, reservations: reservations, activities: activities}
+func NewObjects(objects ObjectRepository, categories CategoryRepository, photos PhotoStore, activities ActivityRepository) *Objects {
+	return &Objects{objects: objects, categories: categories, photos: photos, activities: activities}
 }
 
 type CreateObjectInput struct {
@@ -208,7 +207,6 @@ func (uc *Objects) Update(ctx context.Context, id string, input UpdateObjectInpu
 	for _, fileName := range removedImageFiles(oldImagePath, oldImages, object.ImagePath, images) {
 		uc.deletePhoto(ctx, fileName)
 	}
-	uc.attachReservation(ctx, &object, time.Now().UTC())
 	return object, nil
 }
 
@@ -266,7 +264,6 @@ func (uc *Objects) AddImages(ctx context.Context, objectID string, uploads []Pho
 			uc.deletePhoto(ctx, fileName)
 		}
 	}
-	uc.attachReservation(ctx, &object, time.Now().UTC())
 	return object, nil
 }
 
@@ -314,7 +311,6 @@ func (uc *Objects) RemoveImage(ctx context.Context, objectID, imageID string) (d
 	for _, fileName := range removedImageFiles(oldImagePath, oldImages, object.ImagePath, rest) {
 		uc.deletePhoto(ctx, fileName)
 	}
-	uc.attachReservation(ctx, &object, time.Now().UTC())
 	return object, nil
 }
 
@@ -357,7 +353,6 @@ func (uc *Objects) ReorderImages(ctx context.Context, objectID string, orderedID
 			return domain.Object{}, err
 		}
 	}
-	uc.attachReservation(ctx, &object, time.Now().UTC())
 	return object, nil
 }
 
@@ -368,7 +363,6 @@ func (uc *Objects) Get(ctx context.Context, id string) (domain.Object, error) {
 	}
 	now := time.Now().UTC()
 	normalizeBusy(&object, now)
-	uc.attachReservation(ctx, &object, now)
 	return object, nil
 }
 
@@ -379,10 +373,6 @@ func (uc *Objects) SetBusy(ctx context.Context, id string, input SetObjectBusyIn
 	}
 	now := time.Now().UTC()
 	normalizeBusy(&object, now)
-	actives, err := uc.reservations.ActiveByObject(ctx, id)
-	if err != nil {
-		return domain.Object{}, err
-	}
 	if input.Busy {
 		if input.BusyUntil == nil {
 			return domain.Object{}, fmt.Errorf("%w: busy_until is required when busy is true", domain.ErrInvalid)
@@ -391,24 +381,11 @@ func (uc *Objects) SetBusy(ctx context.Context, id string, input SetObjectBusyIn
 		if !until.After(now) {
 			return domain.Object{}, fmt.Errorf("%w: busy_until must be in the future", domain.ErrInvalid)
 		}
-		for _, reservation := range actives {
-			if reservation.TakesAt(now) {
-				return domain.Object{}, fmt.Errorf("%w: confirmed reservation is active %s", domain.ErrConflict, reservationWindow(reservation))
-			}
-			if reservation.Status == domain.ReservationPending && reservation.From.Before(until) {
-				return domain.Object{}, fmt.Errorf("%w: loan would overlap pending reservation starting %s", domain.ErrConflict, reservation.From.Format(time.RFC3339))
-			}
-		}
 		object.Busy = true
 		object.BusyUntil = &until
 	} else {
 		object.Busy = false
 		object.BusyUntil = nil
-		for _, reservation := range actives {
-			if err := uc.cancelReservation(ctx, reservation, now); err != nil {
-				return domain.Object{}, err
-			}
-		}
 	}
 	object.UpdatedAt = now
 	if err := uc.objects.Update(ctx, object); err != nil {
@@ -420,108 +397,13 @@ func (uc *Objects) SetBusy(ctx context.Context, id string, input SetObjectBusyIn
 		activityType = domain.ActivityObjectReleased
 		detail = "released"
 	}
-	if err := recordActivity(ctx, uc.activities, activityType, id, "", detail, now); err != nil {
+	if err := recordActivity(ctx, uc.activities, activityType, id, detail, now); err != nil {
 		return domain.Object{}, err
 	}
-	uc.attachReservation(ctx, &object, now)
 	return object, nil
 }
 
-type ReserveObjectInput struct {
-	From  time.Time
-	Until *time.Time
-}
-
-// Reserve places a pending reservation on the object, replacing any live
-// reservation. The object becomes unavailable only once the window starts and
-// the reservation is confirmed; until then it stays lendable.
-func (uc *Objects) Reserve(ctx context.Context, id string, input ReserveObjectInput) (domain.Object, error) {
-	object, err := uc.objects.ByID(ctx, id)
-	if err != nil {
-		return domain.Object{}, err
-	}
-	now := time.Now().UTC()
-	normalizeBusy(&object, now)
-	from := input.From.UTC()
-	if !from.After(now) {
-		return domain.Object{}, fmt.Errorf("%w: reservation start must be in the future", domain.ErrInvalid)
-	}
-	var until *time.Time
-	if input.Until != nil {
-		value := input.Until.UTC()
-		if !value.After(from) {
-			return domain.Object{}, fmt.Errorf("%w: reservation end must be after the start", domain.ErrInvalid)
-		}
-		until = &value
-	}
-	if object.IsBusyAt(now) {
-		return domain.Object{}, fmt.Errorf("%w: object is on loan until %s", domain.ErrConflict, formatOptionalTime(object.BusyUntil))
-	}
-	actives, err := uc.reservations.ActiveByObject(ctx, id)
-	if err != nil {
-		return domain.Object{}, err
-	}
-	for _, reservation := range actives {
-		if reservation.TakesAt(now) {
-			return domain.Object{}, fmt.Errorf("%w: confirmed reservation is active %s", domain.ErrConflict, reservationWindow(reservation))
-		}
-	}
-	for _, reservation := range actives {
-		if err := uc.cancelReservation(ctx, reservation, now); err != nil {
-			return domain.Object{}, err
-		}
-	}
-	reservationID, err := domain.NewID()
-	if err != nil {
-		return domain.Object{}, fmt.Errorf("generate reservation id: %w", err)
-	}
-	reservation := domain.Reservation{
-		ID:        reservationID,
-		ObjectID:  id,
-		From:      from,
-		Until:     until,
-		Status:    domain.ReservationPending,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if err := uc.reservations.Create(ctx, reservation); err != nil {
-		return domain.Object{}, err
-	}
-	if err := recordActivity(ctx, uc.activities, domain.ActivityReservationMade, id, reservationID, "reserved "+reservationWindow(reservation), now); err != nil {
-		return domain.Object{}, err
-	}
-	uc.attachReservation(ctx, &object, now)
-	return object, nil
-}
-
-func (uc *Objects) cancelReservation(ctx context.Context, reservation domain.Reservation, now time.Time) error {
-	if reservation.Status == domain.ReservationCancelled || reservation.Status == domain.ReservationLapsed {
-		return nil
-	}
-	updated := reservation
-	updated.Status = domain.ReservationCancelled
-	updated.UpdatedAt = now
-	if err := uc.reservations.Update(ctx, updated); err != nil {
-		return err
-	}
-	return recordActivity(ctx, uc.activities, domain.ActivityReservationCancelled, reservation.ObjectID, reservation.ID, "cancelled "+reservationWindow(reservation), now)
-}
-
-func lapseStaleReservation(ctx context.Context, repo ReservationRepository, acts ActivityRepository, reservation domain.Reservation, now time.Time) domain.Reservation {
-	if reservation.IsActiveAt(now) {
-		return reservation
-	}
-	updated := reservation
-	updated.Status = domain.ReservationLapsed
-	updated.UpdatedAt = now
-	if err := repo.Update(ctx, updated); err != nil {
-		return reservation
-	}
-	_ = recordActivity(ctx, acts, domain.ActivityReservationLapsed, reservation.ObjectID, reservation.ID, "lapsed "+reservationWindow(reservation), now)
-	return updated
-}
-
-func recordActivity(ctx context.Context, repo ActivityRepository, activityType domain.ActivityType, objectID, reservationID, detail string, at time.Time) error {
+func recordActivity(ctx context.Context, repo ActivityRepository, activityType domain.ActivityType, objectID, detail string, at time.Time) error {
 	if repo == nil {
 		return nil
 	}
@@ -530,12 +412,11 @@ func recordActivity(ctx context.Context, repo ActivityRepository, activityType d
 		return fmt.Errorf("generate activity id: %w", err)
 	}
 	return repo.Create(ctx, domain.Activity{
-		ID:            id,
-		Type:          activityType,
-		ObjectID:      objectID,
-		ReservationID: reservationID,
-		Detail:        detail,
-		CreatedAt:     at,
+		ID:        id,
+		Type:      activityType,
+		ObjectID:  objectID,
+		Detail:    detail,
+		CreatedAt: at,
 	})
 }
 
@@ -544,10 +425,6 @@ func formatOptionalTime(value *time.Time) string {
 		return "(open ended)"
 	}
 	return value.Format(time.RFC3339)
-}
-
-func reservationWindow(reservation domain.Reservation) string {
-	return reservation.From.Format(time.RFC3339) + " → " + formatOptionalTime(reservation.Until)
 }
 
 func (uc *Objects) Delete(ctx context.Context, id string) error {
@@ -592,37 +469,8 @@ func (uc *Objects) List(ctx context.Context, input ListObjectsInput) ([]domain.O
 	now := time.Now().UTC()
 	for i := range objects {
 		normalizeBusy(&objects[i], now)
-		uc.attachReservation(ctx, &objects[i], now)
 	}
 	return objects, total, nil
-}
-
-// attachReservation loads the object's earliest live reservation, lapses
-// stale pending records, and best-effort persists the transition. A failed
-// lookup simply leaves Reservation nil.
-func (uc *Objects) attachReservation(ctx context.Context, object *domain.Object, now time.Time) {
-	actives, err := uc.reservations.ActiveByObject(ctx, object.ID)
-	if err != nil {
-		return
-	}
-	var next *domain.Reservation
-	for _, reservation := range actives {
-		updated := lapseStaleReservation(ctx, uc.reservations, uc.activities, reservation, now)
-		if updated.Status == domain.ReservationLapsed {
-			continue
-		}
-		if next == nil || updated.From.Before(next.From) {
-			item := updated
-			next = &item
-		}
-	}
-	object.Reservation = next
-	if next != nil && next.TakesAt(now) {
-		object.Busy = true
-		if next.Until != nil && (object.BusyUntil == nil || next.Until.After(*object.BusyUntil)) {
-			object.BusyUntil = next.Until
-		}
-	}
 }
 
 func (uc *Objects) category(ctx context.Context, id string) (*domain.Category, error) {

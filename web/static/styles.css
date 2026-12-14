@@ -1102,14 +1102,9 @@ input[type="file"] {
   font-style: italic;
 }
 
-.object-card-reserved {
-  border-color: var(--mustard);
-}
-
 .availability,
 .category-badge,
 .busy-badge,
-.reserved-badge,
 .available-badge {
   display: inline-flex;
   align-items: center;
@@ -1125,8 +1120,7 @@ input[type="file"] {
 }
 
 .available-badge::before,
-.busy-badge::before,
-.reserved-badge::before {
+.busy-badge::before {
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
@@ -1144,12 +1138,6 @@ input[type="file"] {
   background: var(--danger-soft);
   color: var(--danger);
 }
-
-.reserved-badge {
-  background: var(--mustard-soft);
-  color: var(--warning);
-}
-
 .category-badge {
   background: var(--text);
   color: var(--surface);
@@ -1230,49 +1218,6 @@ input[type="file"] {
 
 .admin-panel .section-heading {
   align-items: center;
-}
-
-.reservations-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.reservation-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--mustard);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  padding: 12px 16px;
-}
-
-.reservation-info {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.reservation-name {
-  font-weight: 750;
-}
-
-.reservation-window {
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.reservation-status {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--mustard-soft);
-  color: var(--warning);
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 750;
 }
 
 .category-list {

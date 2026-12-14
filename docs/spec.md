@@ -46,7 +46,6 @@ Objects have:
   image when the image list has one
 - `images` (ordered list of uploaded images, at most 10)
 - `busy` flag and optional `busy_until` timestamp
-- optional `reserved_from` timestamp for future reservations
 - optional category
 - tags
 - `created_at` and `updated_at`
@@ -60,11 +59,6 @@ Only the administrator can mark an object busy (taken). A busy object may have a
 `busy_until` timestamp and becomes available automatically after that time.
 Releasing clears both the flag and the expiry immediately. Public reads expose
 the effective busy state.
-
-The administrator can also reserve an object for the future. A reserved object
-stays available until `reserved_from` is reached, then behaves as busy until
-`busy_until` (optional; without it the object stays taken once the reservation
-starts). Releasing an object clears the reservation immediately.
 
 ### Photo uploads
 
@@ -137,7 +131,7 @@ The embedded frontend provides:
   as JPEG at quality 0.8 onto a white background, which also flattens alpha.
   The 5 MiB per-file limit is checked against the compressed result; the
   server still enforces its own 5 MiB limit (`MaxPhotoBytes`).
-- administrator busy marking/release and future reservations, with an availability badge for public
+- administrator busy marking/release, with an availability badge for public
   readers;
 - category create/rename/delete.
 
@@ -172,7 +166,7 @@ e2e/                    end-to-end HTTP tests
 - `sessions` — hashed session token, user reference, expiry.
 - `categories` — unique case-insensitive name.
 - `objects` — name, description, `image_path`, `busy`, optional `busy_until`,
-  optional `reserved_from`, optional category reference.
+  optional category reference.
 - `object_tags` — composite primary key `(object_id, tag)`.
 - `object_images` — ordered images per object: random `id`, `object_id`,
   `position`, `file_name` (the bare stored file name, never a URL).
@@ -210,7 +204,6 @@ Constraints:
 | `POST` | `/api/objects` | admin |
 | `PATCH` | `/api/objects/{id}` | admin |
 | `PATCH` | `/api/objects/{id}/busy` | admin |
-| `PATCH` | `/api/objects/{id}/reservation` | admin |
 | `POST` | `/api/objects/{id}/images` | admin |
 | `PATCH` | `/api/objects/{id}/images/order` | admin |
 | `DELETE` | `/api/objects/{id}/images/{imageId}` | admin |
@@ -230,16 +223,10 @@ desired order. Over-cap uploads and invalid permutations fail with
 Busy state is changed with `PATCH /api/objects/{id}/busy`. To mark an object
 taken, send `{"busy":true,"busy_until":"<RFC3339 timestamp>"}`; `busy_until` is
 required and must be in the future. To release it, send `{"busy":false}`.
-Reservations use `PATCH /api/objects/{id}/reservation` with
-`{"from":"<RFC3339 timestamp>"}` and an optional `until`. `from` must be in the
-future and `until` must be after `from`; reserving a currently busy object
-fails with `conflict`.
-
 Successful object responses include `image_path` (empty when absent), `images`
 (the ordered list as `{"id", "url", "position"}` entries, `[]` when the object
 has none; the first uploaded image is mirrored in `image_path`), `busy`
-(the effective state at read time), `busy_until`, and `reserved_from` (null
-when the object carries no reservation). A create or update that stores its
+(the effective state at read time), `busy_until`. A create or update that stores its
 cover reports that cover in `image_path` immediately, but its `images` list is
 authoritative only on subsequent reads: the response of `POST /api/objects` and
 of `PATCH /api/objects/{id}` may carry `images: []` even though the stored file
@@ -281,7 +268,7 @@ go run ./cmd/server
   unauthorized writes, missing records, pagination, search combinations, photo
 upload/serve/replace/remove/delete, multi-image upload/serve/reorder/remove
   with the per-object cap and cascade file cleanup on object delete, busy
-  marking/release/expiry, reservations, and legacy schema migration.
+  marking/release/expiry, and legacy schema migration.
 - Third-party services are not used; none need mocks.
 - Frontend static serving is covered by E2E tests. A headless Chromium smoke test
   verifies login, category CRUD, photo upload, thumbnails, search, edit/remove,
