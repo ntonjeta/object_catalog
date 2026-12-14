@@ -55,4 +55,15 @@ var schema = []string{
 		created_at TEXT NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS activities_object_id_idx ON activities(object_id)`,
+	`CREATE TABLE IF NOT EXISTS proposals (
+		id TEXT PRIMARY KEY,
+		token_hash TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL,
+		photo_file TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		decided_at TEXT
+	)`,
+	`CREATE INDEX IF NOT EXISTS proposals_status_created_at_idx ON proposals(status, created_at)`,
 }

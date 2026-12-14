@@ -51,6 +51,20 @@ busyDialog: document.getElementById("busy-dialog"),
     busyUntil: document.getElementById("busy-until"),
     busyError: document.getElementById("busy-error"),
     busySave: document.getElementById("busy-save"),
+    proposalDialog: document.getElementById("proposal-dialog"),
+    proposalForm: document.getElementById("proposal-form"),
+    proposalName: document.getElementById("proposal-name"),
+    proposalDescription: document.getElementById("proposal-description"),
+    proposalPhoto: document.getElementById("proposal-photo"),
+    proposalError: document.getElementById("proposal-error"),
+    proposalSave: document.getElementById("proposal-save"),
+    proposalResult: document.getElementById("proposal-result"),
+    proposalLink: document.getElementById("proposal-link"),
+    proposalCopy: document.getElementById("proposal-copy"),
+    proposalStatusDialog: document.getElementById("proposal-status-dialog"),
+    proposalStatusText: document.getElementById("proposal-status-text"),
+    proposalsFilter: document.getElementById("proposals-filter"),
+    proposalsList: document.getElementById("proposals-list"),
     categoryDialog: document.getElementById("category-dialog"),
     categoryForm: document.getElementById("category-form"),
     categoryDialogTitle: document.getElementById("category-dialog-title"),
@@ -107,11 +121,15 @@ busyDialog: document.getElementById("busy-dialog"),
     view: "",
     categoryStats: new Map(),
     statsRequestId: 0,
+    proposals: [],
+    proposalsRequestId: 0,
+    proposalStatusToken: "",
   };
 
   let statusTimer;
   let photoObjectURL = "";
   let pendingImageURLs = [];
+  let proposalSolving = null;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -242,6 +260,7 @@ busyDialog: document.getElementById("busy-dialog"),
     elements.userArea.hidden = !loggedIn;
     elements.userEmail.textContent = loggedIn ? state.user.email : "";
     applyAdminVisibility();
+    loadProposals();
   }
 
   function hasFilters() {
@@ -356,8 +375,9 @@ busyDialog: document.getElementById("busy-dialog"),
 
   // Client-side compression: cap the longest edge at 1600px (never upscale)
   // and re-encode as JPEG on white so PNG alpha flattens. Falls back to the
-  // original file when decoding fails or compression does not help.
-  async function compressImage(file) {
+  // original file when decoding fails or, unless forceJPEG is set, when
+  // compression does not help.
+  async function compressImage(file, forceJPEG = false) {
     try {
       const bitmap = await createImageBitmap(file);
       const longest = Math.max(bitmap.width, bitmap.height);
@@ -374,7 +394,7 @@ busyDialog: document.getElementById("busy-dialog"),
       ctx.drawImage(bitmap, 0, 0, width, height);
       bitmap.close();
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
-      if (!blob || (!scaled && blob.size >= file.size)) {
+      if (!blob || (!forceJPEG && !scaled && blob.size >= file.size)) {
         return file;
       }
       const name = String(file.name || "immagine").replace(/\.[^.]*$/, "");
@@ -880,6 +900,252 @@ busyDialog: document.getElementById("busy-dialog"),
     }
   }
 
+  const proposalStatuses = {
+    pending: { label: "In attesa", badge: "pending-badge" },
+    accepted: { label: "Accettata", badge: "available-badge" },
+    rejected: { label: "Rifiutata", badge: "busy-badge" },
+  };
+
+  // Proposals are private: the list is emptied as soon as the session ends, and
+  // a response arriving after that is dropped.
+  async function loadProposals() {
+    const requestId = ++state.proposalsRequestId;
+    if (!state.user) {
+      state.proposals = [];
+      elements.proposalsList.replaceChildren();
+      return;
+    }
+    const params = new URLSearchParams({ limit: "100" });
+    if (elements.proposalsFilter.value) {
+      params.set("status", elements.proposalsFilter.value);
+    }
+    try {
+      const data = await api(`/api/proposals?${params.toString()}`);
+      if (requestId === state.proposalsRequestId) {
+        state.proposals = data.proposals;
+        renderProposals(data.total);
+      }
+    } catch (error) {
+      if (requestId === state.proposalsRequestId) {
+        state.proposals = [];
+        elements.proposalsList.replaceChildren(
+          el("p", "muted", `Impossibile caricare le proposte: ${error.message}`),
+        );
+      }
+    }
+  }
+
+  function proposalButton(proposal, action, label, className) {
+    const button = el("button", `button ${className} button-small`, label);
+    button.type = "button";
+    button.dataset.action = action;
+    button.dataset.id = proposal.id;
+    button.setAttribute("aria-label", `${label} la proposta ${proposal.name}`);
+    return button;
+  }
+
+  function renderProposals(total) {
+    if (state.proposals.length === 0) {
+      elements.proposalsList.replaceChildren(el("p", "muted", "Nessuna proposta."));
+      return;
+    }
+    const rows = state.proposals.map((proposal) => {
+      const row = el("article", "proposal-row");
+      if (proposal.photo_url) {
+        const link = el("a", "proposal-photo");
+        link.href = proposal.photo_url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        const photo = el("img");
+        photo.src = proposal.photo_url;
+        photo.alt = `Foto di ${proposal.name}`;
+        photo.loading = "lazy";
+        photo.decoding = "async";
+        link.append(photo);
+        row.append(link);
+      }
+
+      const info = el("div", "proposal-info");
+      info.append(el("h3", "proposal-name", proposal.name));
+      info.append(el("p", "proposal-description", proposal.description));
+      const dates = [`Ricevuta il ${formatDate(proposal.created_at)}`];
+      if (proposal.decided_at) {
+        dates.push(`Decisa il ${formatDate(proposal.decided_at)}`);
+      }
+      info.append(el("span", "proposal-dates", dates.join(" · ")));
+      row.append(info);
+
+      const side = el("div", "proposal-side");
+      const status = proposalStatuses[proposal.status];
+      side.append(el("span", status.badge, status.label));
+      const actions = el("div", "card-actions");
+      if (proposal.status !== "accepted") {
+        actions.append(proposalButton(proposal, "accepted", "Accetta", "button-ghost"));
+      }
+      if (proposal.status !== "rejected") {
+        actions.append(proposalButton(proposal, "rejected", "Rifiuta", "button-ghost"));
+      }
+      actions.append(proposalButton(proposal, "delete", "Elimina", "button-danger"));
+      side.append(actions);
+      row.append(side);
+      return row;
+    });
+    if (total > rows.length) {
+      rows.push(el("p", "muted", `Mostrate le ${rows.length} proposte più recenti di ${total}.`));
+    }
+    elements.proposalsList.replaceChildren(...rows);
+  }
+
+  async function handleProposalAction(id, action) {
+    const proposal = state.proposals.find((item) => item.id === id);
+    if (!proposal) {
+      return;
+    }
+    const path = `/api/proposals/${encodeURIComponent(id)}`;
+    try {
+      if (action === "delete") {
+        if (!window.confirm(`Eliminare la proposta "${proposal.name}"? Il link di chi l'ha inviata non funzionerà più.`)) {
+          return;
+        }
+        await api(path, { method: "DELETE" });
+        showStatus("Proposta eliminata.", "success");
+      } else {
+        await api(path, { method: "PATCH", body: { status: action } });
+        showStatus(action === "accepted" ? "Proposta accettata." : "Proposta rifiutata.", "success");
+      }
+      await loadProposals();
+    } catch (error) {
+      handleActionError(error);
+    }
+  }
+
+  // A typed draft survives closing the dialog; it is cleared once submitted.
+  function openProposal() {
+    elements.proposalForm.hidden = false;
+    elements.proposalResult.hidden = true;
+    hideFormError(elements.proposalError);
+    openDialog(elements.proposalDialog);
+    elements.proposalName.focus();
+  }
+
+  function showProposalLink(token) {
+    elements.proposalForm.reset();
+    elements.proposalForm.hidden = true;
+    elements.proposalResult.hidden = false;
+    elements.proposalLink.value = `${location.origin}${location.pathname}#proposta/${encodeURIComponent(token)}`;
+    // Reopens the dialog if it was closed meanwhile: the link is shown only once.
+    openDialog(elements.proposalDialog);
+    elements.proposalLink.focus();
+    elements.proposalLink.select();
+  }
+
+  // Solves the proof-of-work in a worker so the page stays responsive.
+  function solveChallenge({ challenge, difficulty }, signal) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker("/static/pow-worker.js");
+      const finish = (settle, value) => {
+        worker.terminate();
+        settle(value);
+      };
+      worker.onmessage = (event) => finish(resolve, event.data);
+      worker.onerror = () => finish(reject, new Error("Verifica anti-bot non riuscita. Riprova."));
+      signal.addEventListener("abort", () => finish(reject, signal.reason));
+      worker.postMessage({ challenge, difficulty });
+    });
+  }
+
+  async function submitProposal(event) {
+    event.preventDefault();
+    hideFormError(elements.proposalError);
+    const name = elements.proposalName.value.trim();
+    const description = elements.proposalDescription.value.trim();
+    if (!name || !description) {
+      showFormError(elements.proposalError, "Nome e descrizione sono obbligatori.");
+      (name ? elements.proposalDescription : elements.proposalName).focus();
+      return;
+    }
+    const solving = new AbortController();
+    proposalSolving = solving;
+    elements.proposalSave.disabled = true;
+    elements.proposalSave.textContent = "Verifica in corso…";
+    try {
+      const formData = new FormData();
+      formData.append("name", name);
+      formData.append("description", description);
+      const file = elements.proposalPhoto.files[0];
+      if (file) {
+        // The server takes only JPEG and PNG from visitors.
+        const photo = await compressImage(file, true);
+        if (photo.size > 5 * 1024 * 1024) {
+          throw new Error("La foto deve essere al massimo 5 MB.");
+        }
+        formData.append("photo", photo);
+      }
+      const challenge = await api("/api/proposals/challenge");
+      solving.signal.throwIfAborted();
+      const solution = await solveChallenge(challenge, solving.signal);
+      proposalSolving = null;
+      elements.proposalSave.textContent = "Invio in corso…";
+      const data = await api("/api/proposals", {
+        method: "POST",
+        body: formData,
+        headers: { "X-Challenge": challenge.challenge, "X-Challenge-Solution": solution },
+      });
+      showProposalLink(data.token);
+    } catch (error) {
+      if (!solving.signal.aborted) {
+        showFormError(
+          elements.proposalError,
+          error.code === "conflict"
+            ? "Ci sono già molte proposte in attesa. Riprova tra qualche giorno."
+            : error.message,
+        );
+      }
+    } finally {
+      proposalSolving = null;
+      elements.proposalSave.disabled = false;
+      elements.proposalSave.textContent = "Invia proposta";
+    }
+  }
+
+  async function copyProposalLink() {
+    elements.proposalLink.select();
+    try {
+      await navigator.clipboard.writeText(elements.proposalLink.value);
+      elements.proposalCopy.textContent = "Copiato";
+      setTimeout(() => {
+        elements.proposalCopy.textContent = "Copia link";
+      }, 2000);
+    } catch {
+      // No clipboard access on plain HTTP: the link stays selected for Ctrl+C.
+      elements.proposalCopy.textContent = "Copia il testo selezionato";
+    }
+  }
+
+  async function showProposalStatus(token) {
+    state.proposalStatusToken = token;
+    elements.proposalStatusText.textContent = "Caricamento…";
+    openDialog(elements.proposalStatusDialog);
+    let text;
+    try {
+      const data = await api("/api/proposals/status", { method: "POST", body: { token } });
+      if (data.status === "accepted") {
+        text = `Accettata il ${formatDate(data.decided_at)}: l'oggetto è adatto al catalogo, puoi portarlo nello spazio sociale.`;
+      } else if (data.status === "rejected") {
+        text = `Rifiutata il ${formatDate(data.decided_at)}: l'oggetto non è adatto al catalogo. Grazie comunque per averlo proposto.`;
+      } else {
+        text = "In attesa: non abbiamo ancora valutato la proposta. Torna a controllare da questo link.";
+      }
+    } catch (error) {
+      text = error.status === 404
+        ? "Proposta non trovata. Il link è incompleto oppure la proposta è stata eliminata."
+        : error.message;
+    }
+    if (state.proposalStatusToken === token) {
+      elements.proposalStatusText.textContent = text;
+    }
+  }
+
   function openLogin(message = "") {
     hideFormError(elements.loginError);
     if (message) {
@@ -1178,17 +1444,20 @@ busyDialog: document.getElementById("busy-dialog"),
     }
   }
 
-  function currentDetailIdFromHash() {
-    const match = /^#object\/(.+)$/.exec(location.hash);
+  function hashParameter(prefix) {
+    const match = location.hash.startsWith(prefix) && location.hash.slice(prefix.length);
     if (!match) {
       return "";
     }
     try {
-      return decodeURIComponent(match[1]);
+      return decodeURIComponent(match);
     } catch {
       return "";
     }
   }
+
+  const currentDetailIdFromHash = () => hashParameter("#object/");
+  const currentProposalTokenFromHash = () => hashParameter("#proposta/");
 
   function showView(name) {
     if (state.view === name) {
@@ -1217,6 +1486,12 @@ busyDialog: document.getElementById("busy-dialog"),
   function handleRoute() {
     const id = currentDetailIdFromHash();
     showView(id || location.hash === "#catalogo" ? "catalog" : "home");
+    const proposalToken = currentProposalTokenFromHash();
+    if (proposalToken) {
+      showProposalStatus(proposalToken);
+    } else {
+      closeDialog(elements.proposalStatusDialog);
+    }
     if (id) {
       if (id !== state.detailObjectId) {
         showDetail(id);
@@ -1288,6 +1563,26 @@ busyDialog: document.getElementById("busy-dialog"),
       renderCategories();
       renderObjects();
       showStatus("Disconnesso.", "success");
+    });
+
+    for (const button of document.querySelectorAll("[data-open-proposal]")) {
+      button.addEventListener("click", openProposal);
+    }
+    elements.proposalForm.addEventListener("submit", submitProposal);
+    elements.proposalCopy.addEventListener("click", copyProposalLink);
+    elements.proposalDialog.addEventListener("close", () => proposalSolving?.abort());
+    elements.proposalStatusDialog.addEventListener("close", () => {
+      state.proposalStatusToken = "";
+      if (location.hash.startsWith("#proposta/")) {
+        history.pushState(null, "", `${location.pathname}${location.search}`);
+      }
+    });
+    elements.proposalsFilter.addEventListener("change", loadProposals);
+    elements.proposalsList.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (button) {
+        handleProposalAction(button.dataset.id, button.dataset.action);
+      }
     });
 
     elements.newObjectButton.addEventListener("click", openNewObject);

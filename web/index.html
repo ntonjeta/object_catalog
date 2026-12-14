@@ -50,6 +50,7 @@
           <div class="hero-cta">
             <a class="button button-primary button-large" href="#catalogo">Esplora il catalogo</a>
             <button class="button button-large" type="button" data-scroll-to="come-funziona">Come funziona</button>
+            <button class="button button-large" type="button" data-open-proposal>Proponi un oggetto</button>
           </div>
           <dl class="hero-stats">
             <div>
@@ -182,6 +183,7 @@
           <p class="muted">Cerca per nome, descrizione, categoria o tag, oppure parti da una categoria.</p>
         </div>
         <div class="hero-actions">
+          <button class="button" type="button" data-open-proposal>Proponi un oggetto</button>
           <button id="new-object-button" class="button button-primary" type="button" data-admin-only hidden>Nuovo oggetto</button>
         </div>
       </section>
@@ -232,6 +234,25 @@
         </nav>
       </section>
 
+      <section class="admin-panel" id="proposals-panel" aria-labelledby="proposals-heading" data-admin-only hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="proposals-heading">Proposte</h2>
+            <p class="muted">Oggetti proposti dai visitatori. Accettare una proposta non crea l'oggetto in catalogo.</p>
+          </div>
+          <label class="field">
+            <span>Stato</span>
+            <select id="proposals-filter">
+              <option value="pending">In attesa</option>
+              <option value="accepted">Accettate</option>
+              <option value="rejected">Rifiutate</option>
+              <option value="">Tutte</option>
+            </select>
+          </label>
+        </div>
+        <div id="proposals-list" class="proposals-list"></div>
+      </section>
+
       <section class="admin-panel" aria-labelledby="categories-heading" data-admin-only hidden>
         <div class="section-heading">
           <div>
@@ -277,6 +298,60 @@
           <button id="detail-edit" class="button" type="button" data-admin-only hidden>Modifica oggetto</button>
           <button class="button button-ghost" type="button" data-close-dialog="detail-dialog">Chiudi</button>
         </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="proposal-dialog" class="dialog" aria-labelledby="proposal-dialog-title">
+    <form id="proposal-form" class="dialog-form">
+      <div>
+        <h2 id="proposal-dialog-title">Proponi un oggetto</h2>
+        <p class="muted">Raccontaci cosa vorresti portare: ti diremo se è adatto al catalogo prima che tu venga a trovarci.</p>
+      </div>
+      <label class="field">
+        <span>Nome</span>
+        <input id="proposal-name" name="name" type="text" maxlength="200" required>
+      </label>
+      <label class="field">
+        <span>Descrizione</span>
+        <textarea id="proposal-description" name="description" rows="4" maxlength="5000" required></textarea>
+        <small class="field-hint">Indica condizioni, dimensioni e accessori. La vedrà solo chi gestisce il catalogo.</small>
+      </label>
+      <label class="field">
+        <span>Foto (facoltativa)</span>
+        <input id="proposal-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <small class="field-hint">JPEG, PNG o WebP, massimo 5 MB.</small>
+      </label>
+      <p id="proposal-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-ghost" type="button" data-close-dialog="proposal-dialog">Annulla</button>
+        <button id="proposal-save" class="button button-primary" type="submit">Invia proposta</button>
+      </div>
+    </form>
+    <div id="proposal-result" class="dialog-form" hidden>
+      <div>
+        <h2>Proposta inviata</h2>
+        <p class="muted">Salva questo link: è l'unico modo per sapere se la proposta è stata accettata e non possiamo recuperarlo.</p>
+      </div>
+      <label class="field">
+        <span>Link personale</span>
+        <input id="proposal-link" type="text" readonly>
+      </label>
+      <div class="dialog-actions">
+        <button class="button button-ghost" type="button" data-close-dialog="proposal-dialog">Chiudi</button>
+        <button id="proposal-copy" class="button button-primary" type="button">Copia link</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="proposal-status-dialog" class="dialog" aria-labelledby="proposal-status-title">
+    <div class="dialog-form">
+      <div>
+        <h2 id="proposal-status-title">La tua proposta</h2>
+        <p id="proposal-status-text" role="status"></p>
+      </div>
+      <div class="dialog-actions">
+        <button class="button button-primary" type="button" data-close-dialog="proposal-status-dialog">Chiudi</button>
       </div>
     </div>
   </dialog>

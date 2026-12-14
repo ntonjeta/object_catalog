@@ -66,7 +66,7 @@ func (a *Auth) Login(ctx context.Context, email, password string) (domain.User, 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
 		return domain.User{}, "", time.Time{}, fmt.Errorf("%w: invalid email or password", domain.ErrUnauthorized)
 	}
-	token, hash, err := newSessionToken()
+	token, hash, err := newToken()
 	if err != nil {
 		return domain.User{}, "", time.Time{}, err
 	}
@@ -139,7 +139,7 @@ func (a *Auth) ChangePassword(ctx context.Context, userID, currentPassword, newP
 	if err := a.sessions.DeleteByUser(ctx, userID); err != nil {
 		return "", time.Time{}, err
 	}
-	token, tokenHash, err := newSessionToken()
+	token, tokenHash, err := newToken()
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -154,10 +154,10 @@ func (a *Auth) DeleteAccount(ctx context.Context, userID string) error {
 	return a.users.Delete(ctx, userID)
 }
 
-func newSessionToken() (token, tokenHash string, err error) {
+func newToken() (token, tokenHash string, err error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", "", fmt.Errorf("generate session token: %w", err)
+		return "", "", fmt.Errorf("generate token: %w", err)
 	}
 	token = base64.RawURLEncoding.EncodeToString(b[:])
 	return token, hashToken(token), nil

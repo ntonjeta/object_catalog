@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -330,4 +331,77 @@ func (f *fakeActivities) Create(_ context.Context, activity domain.Activity) err
 
 func (f *fakeActivities) List(_ context.Context, _ ActivityFilter) ([]domain.Activity, int, error) {
 	return f.activities, len(f.activities), nil
+}
+
+type fakePrivatePhotos struct {
+	*fakePhotos
+}
+
+func (f fakePrivatePhotos) Open(_ context.Context, fileName string) (io.ReadSeekCloser, error) {
+	return nopSeekCloser{strings.NewReader(fileName)}, nil
+}
+
+type nopSeekCloser struct{ io.ReadSeeker }
+
+func (nopSeekCloser) Close() error { return nil }
+
+type fakeProposals struct {
+	proposals map[string]domain.Proposal
+	createErr error
+}
+
+func newFakeProposals() *fakeProposals {
+	return &fakeProposals{proposals: make(map[string]domain.Proposal)}
+}
+
+func (f *fakeProposals) Create(_ context.Context, proposal domain.Proposal) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
+	f.proposals[proposal.ID] = proposal
+	return nil
+}
+
+func (f *fakeProposals) Update(_ context.Context, proposal domain.Proposal) error {
+	if _, ok := f.proposals[proposal.ID]; !ok {
+		return domain.ErrNotFound
+	}
+	f.proposals[proposal.ID] = proposal
+	return nil
+}
+
+func (f *fakeProposals) Delete(_ context.Context, id string) error {
+	if _, ok := f.proposals[id]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(f.proposals, id)
+	return nil
+}
+
+func (f *fakeProposals) ByID(_ context.Context, id string) (domain.Proposal, error) {
+	proposal, ok := f.proposals[id]
+	if !ok {
+		return domain.Proposal{}, domain.ErrNotFound
+	}
+	return proposal, nil
+}
+
+func (f *fakeProposals) ByTokenHash(_ context.Context, tokenHash string) (domain.Proposal, error) {
+	for _, proposal := range f.proposals {
+		if proposal.TokenHash == tokenHash {
+			return proposal, nil
+		}
+	}
+	return domain.Proposal{}, domain.ErrNotFound
+}
+
+// List ignores paging; tests only rely on the status filter and the total.
+func (f *fakeProposals) List(_ context.Context, filter ProposalFilter) ([]domain.Proposal, int, error) {
+	var matches []domain.Proposal
+	for _, proposal := range f.proposals {
+		if filter.Status == "" || proposal.Status == filter.Status {
+			matches = append(matches, proposal)
+		}
+	}
+	return matches, len(matches), nil
 }

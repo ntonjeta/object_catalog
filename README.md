@@ -13,6 +13,7 @@ HTML/CSS/JavaScript embedded in the binary — no build step, no CDN.
 - Object management: create, edit, delete, photo upload/replace/remove
 - Busy ("taken") marking with optional expiry, plus public availability badge
 - Categories with unique, case-insensitive names
+- Public object proposals, reviewed by the administrator, with a private status link and a proof-of-work challenge against bots
 - Session authentication (bcrypt passwords, opaque server-side sessions)
 
 ## Requirements
@@ -74,6 +75,13 @@ Set `COOKIE_SECURE=true` when serving over HTTPS.
 | `PATCH` | `/api/objects/{id}` | admin |
 | `PATCH` | `/api/objects/{id}/busy` | admin |
 | `DELETE` | `/api/objects/{id}` | admin |
+| `GET` | `/api/proposals/challenge` | public |
+| `POST` | `/api/proposals` | public, with solved challenge |
+| `POST` | `/api/proposals/status` | public, with proposal token |
+| `GET` | `/api/proposals` | admin |
+| `GET` | `/api/proposals/{id}/photo` | admin |
+| `PATCH` | `/api/proposals/{id}` | admin |
+| `DELETE` | `/api/proposals/{id}` | admin |
 
 `GET /api/objects` accepts `q`, `category`, `tag`, `limit` (max 100), and
 `offset`. Errors use `{"error":{"code":"...","message":"..."}}` with codes
@@ -110,6 +118,7 @@ upload directory. No third-party services are required.
 
 - [Specification](docs/spec.md)
 - [ADR-0001: Single-admin catalog with public reads](docs/adr/0001-single-admin-catalog-and-public-reads.md)
+- [ADR-0003: Public proposals with proof-of-work](docs/adr/0003-public-proposals-with-proof-of-work.md)
 
 ## Contributing
 
