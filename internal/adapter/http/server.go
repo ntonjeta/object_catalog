@@ -16,15 +16,19 @@ type Server struct {
 	auth         *usecase.Auth
 	objects      *usecase.Objects
 	categories   *usecase.Categories
+	proposals    *usecase.Proposals
+	challenges   *usecase.Challenges
 	cookieSecure bool
 	uploadDir    string
 }
 
-func New(auth *usecase.Auth, objects *usecase.Objects, categories *usecase.Categories, cfg Config) *Server {
+func New(auth *usecase.Auth, objects *usecase.Objects, categories *usecase.Categories, proposals *usecase.Proposals, challenges *usecase.Challenges, cfg Config) *Server {
 	return &Server{
 		auth:         auth,
 		objects:      objects,
 		categories:   categories,
+		proposals:    proposals,
+		challenges:   challenges,
 		cookieSecure: cfg.CookieSecure,
 		uploadDir:    cfg.UploadDir,
 	}
@@ -54,6 +58,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/objects/{id}/images/order", s.requireAuth(s.reorderObjectImages))
 	mux.HandleFunc("DELETE /api/objects/{id}/images/{imageId}", s.requireAuth(s.deleteObjectImage))
 	mux.HandleFunc("DELETE /api/objects/{id}", s.requireAuth(s.deleteObject))
+
+	mux.HandleFunc("GET /api/proposals/challenge", s.issueChallenge)
+	mux.HandleFunc("POST /api/proposals", s.submitProposal)
+	mux.HandleFunc("POST /api/proposals/status", s.proposalStatus)
+	mux.HandleFunc("GET /api/proposals", s.requireAuth(s.listProposals))
+	mux.HandleFunc("GET /api/proposals/{id}/photo", s.requireAuth(s.getProposalPhoto))
+	mux.HandleFunc("PATCH /api/proposals/{id}", s.requireAuth(s.decideProposal))
+	mux.HandleFunc("DELETE /api/proposals/{id}", s.requireAuth(s.deleteProposal))
 
 	s.registerStatic(mux)
 	mux.HandleFunc("/", s.notFound)

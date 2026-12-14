@@ -19,7 +19,7 @@ func TestFrontendIsServed(t *testing.T) {
 		t.Fatalf("index cache control = %q, want no-cache", cache)
 	}
 	html := string(data)
-	for _, fragment := range []string{`id="object-grid"`, `id="login-dialog"`, `id="busy-dialog"`, `id="object-photo"`, `/static/app.js`, `/static/styles.css`} {
+	for _, fragment := range []string{`id="object-grid"`, `id="login-dialog"`, `id="busy-dialog"`, `id="object-photo"`, `id="proposal-form"`, `id="proposals-list"`, `data-open-proposal`, `/static/app.js`, `/static/styles.css`} {
 		if !strings.Contains(html, fragment) {
 			t.Fatalf("index is missing %q", fragment)
 		}
@@ -31,6 +31,7 @@ func TestFrontendIsServed(t *testing.T) {
 		fragment    string
 	}{
 		{path: "/static/app.js", contentType: "javascript", fragment: "/api/objects"},
+		{path: "/static/pow-worker.js", contentType: "javascript", fragment: "sha256"},
 		{path: "/static/styles.css", contentType: "text/css", fragment: ".object-card"},
 		{path: "/static/favicon.svg", contentType: "image/svg+xml", fragment: "<svg"},
 	}

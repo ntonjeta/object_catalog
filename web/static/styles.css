@@ -1105,6 +1105,7 @@ input[type="file"] {
 .availability,
 .category-badge,
 .busy-badge,
+.pending-badge,
 .available-badge {
   display: inline-flex;
   align-items: center;
@@ -1120,7 +1121,8 @@ input[type="file"] {
 }
 
 .available-badge::before,
-.busy-badge::before {
+.busy-badge::before,
+.pending-badge::before {
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
@@ -1138,6 +1140,12 @@ input[type="file"] {
   background: var(--danger-soft);
   color: var(--danger);
 }
+
+.pending-badge {
+  background: var(--mustard-soft);
+  color: var(--warning);
+}
+
 .category-badge {
   background: var(--text);
   color: var(--surface);
@@ -1218,6 +1226,71 @@ input[type="file"] {
 
 .admin-panel .section-heading {
   align-items: center;
+}
+
+.proposals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.proposal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--mustard);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 12px 16px;
+}
+
+.proposal-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min(240px, 100%);
+  gap: 2px;
+}
+
+.proposal-name {
+  font-weight: 750;
+}
+
+.proposal-dates {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.proposal-row h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.proposal-description {
+  max-height: 12em;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.proposal-photo img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  object-fit: cover;
+}
+
+.proposal-side {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 10px;
 }
 
 .category-list {

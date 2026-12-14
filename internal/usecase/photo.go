@@ -20,3 +20,10 @@ type PhotoStore interface {
 	Save(ctx context.Context, upload PhotoUpload) (fileName string, err error)
 	Delete(ctx context.Context, fileName string) error
 }
+
+// PrivatePhotoStore keeps photos that have no public URL. Open returns
+// domain.ErrNotFound when the file does not exist.
+type PrivatePhotoStore interface {
+	PhotoStore
+	Open(ctx context.Context, fileName string) (io.ReadSeekCloser, error)
+}

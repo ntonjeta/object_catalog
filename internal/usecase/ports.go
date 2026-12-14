@@ -60,3 +60,19 @@ type ObjectRepository interface {
 	Images(ctx context.Context, objectID string) ([]domain.ObjectImage, error)
 	ReplaceImages(ctx context.Context, objectID string, images []domain.ObjectImage) error
 }
+
+type ProposalFilter struct {
+	// Status keeps only matching proposals; empty keeps all.
+	Status domain.ProposalStatus
+	Limit  int
+	Offset int
+}
+
+type ProposalRepository interface {
+	Create(ctx context.Context, proposal domain.Proposal) error
+	Update(ctx context.Context, proposal domain.Proposal) error
+	Delete(ctx context.Context, id string) error
+	ByID(ctx context.Context, id string) (domain.Proposal, error)
+	ByTokenHash(ctx context.Context, tokenHash string) (domain.Proposal, error)
+	List(ctx context.Context, filter ProposalFilter) ([]domain.Proposal, int, error)
+}

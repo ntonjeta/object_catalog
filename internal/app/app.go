@@ -17,6 +17,10 @@ import (
 const (
 	defaultSessionTTL = 24 * time.Hour
 	defaultUploadDir  = "./static"
+
+	// 17 bits cost a browser about 131k hashes, typically around a second.
+	challengeDifficulty = 17
+	challengeTTL        = 5 * time.Minute
 )
 
 type Config struct {
@@ -55,6 +59,17 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 
+	proposalPhotos, err := filestore.NewPrivate(cfg.UploadDir)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	challenges, err := usecase.NewChallenges(challengeDifficulty, challengeTTL)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+
 	users := sqlite.NewUserRepo(db)
 	sessions := sqlite.NewSessionRepo(db)
 	categoryRepo := sqlite.NewCategoryRepo(db)
@@ -64,7 +79,8 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	auth := usecase.NewAuth(users, sessions, cfg.SessionTTL)
 	objects := usecase.NewObjects(objectRepo, categoryRepo, photos, activityRepo)
 	categories := usecase.NewCategories(categoryRepo)
-	handler := httpapi.New(auth, objects, categories, httpapi.Config{
+	proposals := usecase.NewProposals(sqlite.NewProposalRepo(db), proposalPhotos)
+	handler := httpapi.New(auth, objects, categories, proposals, challenges, httpapi.Config{
 		CookieSecure: cfg.CookieSecure,
 		UploadDir:    photos.Dir(),
 	}).Handler()

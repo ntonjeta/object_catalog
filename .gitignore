@@ -7,6 +7,7 @@
 *.sqlite3
 *.sqlite-journal
 /static/uploads/
+/static/proposals/
 
 # Uploaded/local media
 *.tmp

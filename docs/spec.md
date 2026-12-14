@@ -28,7 +28,10 @@ is the initial database adapter.
   - `GET /api/objects/{id}`
   - `GET /api/categories`
   - `GET /api/categories/{id}`
-- Write access, account access, and logout require an authenticated session.
+  - `GET /api/proposals/challenge`
+  - `POST /api/proposals`, the only public write, with a solved challenge
+  - `POST /api/proposals/status`, with the proposal's secret token
+- Any other write access, account access, and logout require an authenticated session.
   Until additional roles exist, every authenticated user is the administrator.
 - The administrator may change their password or delete their account. If the
   account is deleted, a new administrator can be created with the CLI command.
@@ -99,6 +102,38 @@ Categories have unique, case-insensitive names. The administrator can create,
 rename, and delete categories. Deleting a category leaves its objects intact and
 uncategorized.
 
+### Object proposals
+
+Visitors can ask whether an object suits the catalog before bringing it in
+([ADR-0003](adr/0003-public-proposals-with-proof-of-work.md)).
+
+- A proposal has a name (required, at most 200 characters), a description
+  (required, at most 5000), and one optional photo (at most 5 MiB).
+- Only the administrator can read proposals. They accept, reject, or delete
+  them, and may change a decision later. Accepting does not create an object.
+- The proposer receives a secret token once, shown as a
+  `/#proposta/<token>` link. It reveals only the status and decision time.
+  Only the token's SHA-256 hash is stored; a lost link cannot be recovered.
+- Photos are stored in `UPLOAD_DIR/proposals`, which is never served under
+  `/static/`. Only JPEG and PNG are accepted; the frontend converts every
+  selected image to JPEG first.
+- Deleting a proposal deletes its photo and invalidates its link.
+- At most 100 proposals can be pending; further submissions fail with
+  `conflict` until some are decided or deleted.
+
+Every submission needs a proof-of-work challenge:
+
+- `GET /api/proposals/challenge` returns `{"challenge", "difficulty"}`.
+- The client finds a string of at most 20 bytes such that
+  `SHA-256(challenge + "." + solution)` starts with `difficulty` zero bits, and
+  sends both in the `X-Challenge` and `X-Challenge-Solution` headers. They are
+  checked before the request body is read.
+- A challenge expires after 5 minutes, works once (even when the submission is
+  then rejected), and does not survive a server restart.
+
+The challenge makes bulk spam costly but does not stop a determined bot. Behind
+nginx, also apply `limit_req` to `POST /api/proposals`.
+
 ### Search and pagination
 
 `GET /api/objects` supports:
@@ -133,7 +168,11 @@ The embedded frontend provides:
   server still enforces its own 5 MiB limit (`MaxPhotoBytes`).
 - administrator busy marking/release, with an availability badge for public
   readers;
-- category create/rename/delete.
+- category create/rename/delete;
+- a public proposal form, which solves the challenge in a Web Worker
+  (`web/static/pow-worker.js`), and a status dialog opened by the proposal
+  link;
+- an administrator panel to review proposals, filtered by status.
 
 There is no frontend build step and no external CDN dependency.
 
@@ -170,6 +209,9 @@ e2e/                    end-to-end HTTP tests
 - `object_tags` — composite primary key `(object_id, tag)`.
 - `object_images` — ordered images per object: random `id`, `object_id`,
   `position`, `file_name` (the bare stored file name, never a URL).
+- `proposals` — unique `token_hash`, name, description, `photo_file` (bare file
+  name in the private store), `status` (`pending`, `accepted`, `rejected`),
+  `created_at`, optional `decided_at`.
 
 Constraints:
 
@@ -208,6 +250,13 @@ Constraints:
 | `PATCH` | `/api/objects/{id}/images/order` | admin |
 | `DELETE` | `/api/objects/{id}/images/{imageId}` | admin |
 | `DELETE` | `/api/objects/{id}` | admin |
+| `GET` | `/api/proposals/challenge` | public |
+| `POST` | `/api/proposals` | public, with solved challenge |
+| `POST` | `/api/proposals/status` | public, with proposal token |
+| `GET` | `/api/proposals` | admin |
+| `GET` | `/api/proposals/{id}/photo` | admin |
+| `PATCH` | `/api/proposals/{id}` | admin |
+| `DELETE` | `/api/proposals/{id}` | admin |
 
 Object create/update accept both JSON and `multipart/form-data`. Multipart
 fields are `name`, `description`, `category_id`, `tags` (comma-separated), and
@@ -231,6 +280,15 @@ cover reports that cover in `image_path` immediately, but its `images` list is
 authoritative only on subsequent reads: the response of `POST /api/objects` and
 of `PATCH /api/objects/{id}` may carry `images: []` even though the stored file
 is already row 0, so clients refresh the list from `GET`.
+
+`POST /api/proposals` takes `multipart/form-data` with `name`, `description`,
+and an optional `photo`, and returns `201` with `{"token"}`.
+`POST /api/proposals/status` takes `{"token"}` and returns
+`{"status", "decided_at"}`; the token travels in the body to stay out of access
+logs. `GET /api/proposals` accepts `status`, `limit` (default 20, maximum 100),
+and `offset`, and returns newest first. `PATCH /api/proposals/{id}` takes
+`{"status":"accepted"}` or `{"status":"rejected"}`. Proposal responses include
+`photo_url`, empty when there is no photo.
 
 Errors use:
 

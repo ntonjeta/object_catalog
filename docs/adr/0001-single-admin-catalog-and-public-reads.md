@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-25
+- Amended by: [ADR-0003](0003-public-proposals-with-proof-of-work.md), which adds one public write
 
 ## Context
 
