@@ -14,7 +14,7 @@ func TestObjectsCreateAndUpdate(t *testing.T) {
 	ctx := context.Background()
 	categories := newFakeCategories()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, categories, newFakePhotos(), newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, categories, newFakePhotos(), newFakeActivities())
 
 	category, err := NewCategories(categories).Create(ctx, "Books")
 	if err != nil {
@@ -94,7 +94,7 @@ func TestObjectsCreateAndUpdate(t *testing.T) {
 func TestObjectsSetBusy(t *testing.T) {
 	ctx := context.Background()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), newFakePhotos(), newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), newFakePhotos(), newFakeActivities())
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -132,69 +132,10 @@ func TestObjectsSetBusy(t *testing.T) {
 	}
 }
 
-func TestObjectsReserve(t *testing.T) {
-	ctx := context.Background()
-	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), newFakePhotos(), newFakeReservations(), newFakeActivities())
-	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune"})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-
-	now := time.Now().UTC()
-	from := now.Add(24 * time.Hour).Truncate(time.Second)
-	until := now.Add(48 * time.Hour).Truncate(time.Second)
-	reserved, err := uc.Reserve(ctx, created.ID, ReserveObjectInput{From: from, Until: &until})
-	if err != nil {
-		t.Fatalf("Reserve: %v", err)
-	}
-	if reserved.Busy || reserved.Reservation == nil || !reserved.Reservation.From.Equal(from) {
-		t.Fatalf("reserved object = %+v, want pending reservation from %v", reserved, from)
-	}
-	if reserved.IsBusyAt(now) {
-		t.Fatal("reserved object is busy before reservation start")
-	}
-
-	got, err := uc.Get(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("Get: %v", err)
-	}
-	if got.Busy || got.Reservation == nil {
-		t.Fatalf("get reserved object = %+v, want reservation", got)
-	}
-
-	released, err := uc.SetBusy(ctx, created.ID, SetObjectBusyInput{})
-	if err != nil {
-		t.Fatalf("release: %v", err)
-	}
-	if released.Busy || released.Reservation != nil {
-		t.Fatalf("released object = %+v, want available", released)
-	}
-
-	past := now.Add(-time.Hour)
-	if _, err := uc.Reserve(ctx, created.ID, ReserveObjectInput{From: past}); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("past start error = %v, want ErrInvalid", err)
-	}
-	if _, err := uc.Reserve(ctx, created.ID, ReserveObjectInput{From: from, Until: &past}); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("end before start error = %v, want ErrInvalid", err)
-	}
-	if _, err := uc.Reserve(ctx, "missing", ReserveObjectInput{From: from}); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("missing object error = %v, want ErrNotFound", err)
-	}
-
-	busyUntil := now.Add(time.Hour)
-	if _, err := uc.SetBusy(ctx, created.ID, SetObjectBusyInput{Busy: true, BusyUntil: &busyUntil}); err != nil {
-		t.Fatalf("mark busy: %v", err)
-	}
-	if _, err := uc.Reserve(ctx, created.ID, ReserveObjectInput{From: from}); !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("busy object error = %v, want ErrConflict", err)
-	}
-}
-
 func TestObjectsExpiredBusyIsAvailable(t *testing.T) {
 	ctx := context.Background()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), newFakePhotos(), newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), newFakePhotos(), newFakeActivities())
 	past := time.Now().UTC().Add(-time.Hour)
 	expired := domain.Object{
 		ID:        "expired",
@@ -215,7 +156,7 @@ func TestObjectsExpiredBusyIsAvailable(t *testing.T) {
 }
 
 func TestObjectsListValidation(t *testing.T) {
-	uc := NewObjects(newFakeObjects(), newFakeCategories(), newFakePhotos(), newFakeReservations(), newFakeActivities())
+	uc := NewObjects(newFakeObjects(), newFakeCategories(), newFakePhotos(), newFakeActivities())
 	ctx := context.Background()
 
 	if _, _, err := uc.List(ctx, ListObjectsInput{Limit: 101}); !errors.Is(err, domain.ErrInvalid) {
@@ -275,7 +216,7 @@ func TestObjectsPhotoLifecycle(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	upload := func() *PhotoUpload {
 		return &PhotoUpload{Reader: strings.NewReader("photo"), Filename: "photo.png"}
@@ -384,7 +325,7 @@ func TestObjectsAddImages(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune"})
 	if err != nil {
@@ -476,7 +417,7 @@ func TestObjectsRemoveImageCoverSync(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune", Photo: &PhotoUpload{Reader: strings.NewReader("cover"), Filename: "cover.png"}})
 	if err != nil {
@@ -621,7 +562,7 @@ func TestObjectsReorderImages(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune", Photo: &PhotoUpload{Reader: strings.NewReader("cover"), Filename: "cover.png"}})
 	if err != nil {
@@ -690,7 +631,7 @@ func TestObjectsRemovePhotoClearsImages(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune", Photo: &PhotoUpload{Reader: strings.NewReader("cover"), Filename: "cover.png"}})
 	if err != nil {
@@ -752,7 +693,7 @@ func TestObjectsAddImagesRollback(t *testing.T) {
 	ctx := context.Background()
 	photos := newFakePhotos()
 	objects := newFakeObjects()
-	uc := NewObjects(objects, newFakeCategories(), photos, newFakeReservations(), newFakeActivities())
+	uc := NewObjects(objects, newFakeCategories(), photos, newFakeActivities())
 
 	created, err := uc.Create(ctx, CreateObjectInput{Name: "Dune", Photo: &PhotoUpload{Reader: strings.NewReader("cover"), Filename: "cover.png"}})
 	if err != nil {

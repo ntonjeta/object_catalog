@@ -19,9 +19,9 @@ func NewActivityRepo(db *sql.DB) *ActivityRepo {
 
 func (r *ActivityRepo) Create(ctx context.Context, activity domain.Activity) error {
 	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO activities (id, type, object_id, reservation_id, actor_id, detail, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		activity.ID, string(activity.Type), activity.ObjectID, activity.ReservationID,
+		`INSERT INTO activities (id, type, object_id, actor_id, detail, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		activity.ID, string(activity.Type), activity.ObjectID,
 		activity.ActorID, activity.Detail, formatTime(activity.CreatedAt),
 	)
 	return mapError(err)
@@ -45,7 +45,7 @@ func (r *ActivityRepo) List(ctx context.Context, filter usecase.ActivityFilter) 
 	if limit <= 0 {
 		limit = 20
 	}
-	query := `SELECT a.id, a.type, a.object_id, a.reservation_id, a.actor_id, a.detail, a.created_at ` +
+	query := `SELECT a.id, a.type, a.object_id, a.actor_id, a.detail, a.created_at ` +
 		base + clause + ` ORDER BY a.created_at DESC LIMIT ? OFFSET ?`
 	rows, err := r.db.QueryContext(ctx, query, append(args, limit, filter.Offset)...)
 	if err != nil {
@@ -61,8 +61,7 @@ func (r *ActivityRepo) List(ctx context.Context, filter usecase.ActivityFilter) 
 			createdAt    string
 		)
 		if err := rows.Scan(
-			&activity.ID, &activityType, &activity.ObjectID, &activity.ReservationID,
-			&activity.ActorID, &activity.Detail, &createdAt,
+			&activity.ID, &activityType, &activity.ObjectID, &activity.ActorID, &activity.Detail, &createdAt,
 		); err != nil {
 			return nil, 0, mapError(err)
 		}

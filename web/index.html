@@ -149,7 +149,7 @@
           <li class="step">
             <span class="step-number">2</span>
             <h3>Controlla la disponibilità</h3>
-            <p>Ogni oggetto mostra se è libero, in prestito o già prenotato per una data.</p>
+            <p>Ogni oggetto mostra se è libero o in prestito.</p>
           </li>
           <li class="step">
             <span class="step-number">3</span>
@@ -230,16 +230,6 @@
           <span id="page-info" class="page-info"></span>
           <button id="next-page" class="button" type="button">Successiva →</button>
         </nav>
-      </section>
-
-      <section class="admin-panel" id="reservations-panel" aria-labelledby="reservations-heading" data-admin-only hidden>
-        <div class="section-heading">
-          <div>
-            <h2 id="reservations-heading">Prenotazioni</h2>
-            <p class="muted">Oggetti con una prenotazione attiva, dalla più vicina.</p>
-          </div>
-        </div>
-        <div id="reservations-list" class="reservations-list"></div>
       </section>
 
       <section class="admin-panel" aria-labelledby="categories-heading" data-admin-only hidden>
@@ -380,29 +370,6 @@
       <div class="dialog-actions">
         <button class="button button-ghost" type="button" data-close-dialog="busy-dialog">Annulla</button>
         <button id="busy-save" class="button button-primary" type="submit">Segna in prestito</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="reserve-dialog" class="dialog" aria-labelledby="reserve-dialog-title">
-    <form id="reserve-form" class="dialog-form">
-      <div>
-        <h2 id="reserve-dialog-title">Prenota oggetto</h2>
-        <p class="muted">L'oggetto resta prestabile fino all'inizio della prenotazione.</p>
-      </div>
-      <input id="reserve-object-id" type="hidden">
-      <label class="field">
-        <span>Prenotato dal</span>
-        <input id="reserve-from" name="from" type="datetime-local" required>
-      </label>
-      <label class="field">
-        <span>Prenotato fino al (facoltativo)</span>
-        <input id="reserve-until" name="until" type="datetime-local">
-      </label>
-      <p id="reserve-error" class="form-error" role="alert" hidden></p>
-      <div class="dialog-actions">
-        <button class="button button-ghost" type="button" data-close-dialog="reserve-dialog">Annulla</button>
-        <button id="reserve-save" class="button button-primary" type="submit">Prenota</button>
       </div>
     </form>
   </dialog>
