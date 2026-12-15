@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"biblio-oggetto/internal/domain"
 )
@@ -17,6 +18,7 @@ func NewCategoryRepo(db *sql.DB) *CategoryRepo {
 }
 
 func (r *CategoryRepo) Create(ctx context.Context, category domain.Category) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "CategoryRepo", "method", "Create")
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO categories (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
 		category.ID, category.Name, formatTime(category.CreatedAt), formatTime(category.UpdatedAt),
@@ -25,6 +27,7 @@ func (r *CategoryRepo) Create(ctx context.Context, category domain.Category) err
 }
 
 func (r *CategoryRepo) List(ctx context.Context) ([]domain.Category, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "CategoryRepo", "method", "List")
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, name, created_at, updated_at FROM categories ORDER BY name COLLATE NOCASE, id`,
 	)
@@ -48,6 +51,7 @@ func (r *CategoryRepo) List(ctx context.Context) ([]domain.Category, error) {
 }
 
 func (r *CategoryRepo) ByID(ctx context.Context, id string) (domain.Category, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "CategoryRepo", "method", "ByID")
 	row := r.db.QueryRowContext(ctx,
 		`SELECT id, name, created_at, updated_at FROM categories WHERE id = ?`, id,
 	)
@@ -55,6 +59,7 @@ func (r *CategoryRepo) ByID(ctx context.Context, id string) (domain.Category, er
 }
 
 func (r *CategoryRepo) Update(ctx context.Context, category domain.Category) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "CategoryRepo", "method", "Update")
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE categories SET name = ?, updated_at = ? WHERE id = ?`,
 		category.Name, formatTime(category.UpdatedAt), category.ID,
@@ -73,6 +78,7 @@ func (r *CategoryRepo) Update(ctx context.Context, category domain.Category) err
 }
 
 func (r *CategoryRepo) Delete(ctx context.Context, id string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "CategoryRepo", "method", "Delete")
 	result, err := r.db.ExecContext(ctx, `DELETE FROM categories WHERE id = ?`, id)
 	if err != nil {
 		return mapError(err)

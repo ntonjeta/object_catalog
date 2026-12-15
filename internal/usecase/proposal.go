@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -54,6 +55,7 @@ func (uc *Proposals) Submit(ctx context.Context, input SubmitProposalInput) (str
 		return "", err
 	}
 	if pending >= maxPendingProposals {
+		slog.WarnContext(ctx, "proposal rejected", "reason", "pending limit reached", "pending", pending)
 		return "", fmt.Errorf("%w: too many proposals are waiting for review, try again later", domain.ErrConflict)
 	}
 	id, err := domain.NewID()
@@ -83,12 +85,19 @@ func (uc *Proposals) Submit(ctx context.Context, input SubmitProposalInput) (str
 		uc.deletePhoto(ctx, photoFile)
 		return "", err
 	}
+	slog.InfoContext(ctx, "proposal submitted", "proposal_id", id, "uploaded_photo", photoFile != "")
 	return token, nil
 }
 
 // ByToken returns the proposal a submission token belongs to.
 func (uc *Proposals) ByToken(ctx context.Context, token string) (domain.Proposal, error) {
-	return uc.proposals.ByTokenHash(ctx, hashToken(token))
+	proposal, err := uc.proposals.ByTokenHash(ctx, hashToken(token))
+	if err != nil {
+		slog.DebugContext(ctx, "proposal status lookup missed", "error", err)
+		return domain.Proposal{}, err
+	}
+	slog.DebugContext(ctx, "proposal status checked", "proposal_id", proposal.ID, "status", proposal.Status)
+	return proposal, nil
 }
 
 func (uc *Proposals) List(ctx context.Context, input ListProposalsInput) ([]domain.Proposal, int, error) {
@@ -107,7 +116,13 @@ func (uc *Proposals) List(ctx context.Context, input ListProposalsInput) ([]doma
 	if input.Offset < 0 {
 		return nil, 0, fmt.Errorf("%w: offset must not be negative", domain.ErrInvalid)
 	}
-	return uc.proposals.List(ctx, ProposalFilter{Status: status, Limit: input.Limit, Offset: input.Offset})
+	proposals, total, err := uc.proposals.List(ctx, ProposalFilter{Status: status, Limit: input.Limit, Offset: input.Offset})
+	if err != nil {
+		return nil, 0, err
+	}
+	slog.DebugContext(ctx, "proposals listed", "returned", len(proposals), "total", total,
+		"status", string(status), "limit", input.Limit, "offset", input.Offset)
+	return proposals, total, nil
 }
 
 // Decide accepts or rejects a proposal. A decision can be changed later.
@@ -125,6 +140,7 @@ func (uc *Proposals) Decide(ctx context.Context, id string, status domain.Propos
 	if err := uc.proposals.Update(ctx, proposal); err != nil {
 		return domain.Proposal{}, err
 	}
+	slog.InfoContext(ctx, "proposal decided", "proposal_id", id, "status", string(status))
 	return proposal, nil
 }
 
@@ -136,6 +152,7 @@ func (uc *Proposals) Delete(ctx context.Context, id string) error {
 	if err := uc.proposals.Delete(ctx, id); err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "proposal deleted", "proposal_id", id)
 	uc.deletePhoto(ctx, proposal.PhotoFile)
 	return nil
 }
@@ -154,6 +171,7 @@ func (uc *Proposals) OpenPhoto(ctx context.Context, id string) (io.ReadSeekClose
 	if err != nil {
 		return nil, "", err
 	}
+	slog.DebugContext(ctx, "proposal photo opened", "proposal_id", id)
 	return photo, proposal.PhotoFile, nil
 }
 
@@ -163,5 +181,7 @@ func (uc *Proposals) deletePhoto(ctx context.Context, fileName string) {
 	if fileName == "" {
 		return
 	}
-	_ = uc.photos.Delete(context.WithoutCancel(ctx), fileName)
+	if err := uc.photos.Delete(context.WithoutCancel(ctx), fileName); err != nil {
+		slog.Warn("proposal photo cleanup failed", "file", fileName, "error", err)
+	}
 }

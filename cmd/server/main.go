@@ -5,11 +5,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,11 +21,15 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		log.Fatal(err)
+		slog.Error("fatal", "error", err)
+		os.Exit(1)
 	}
 }
 
 func run(args []string) error {
+	if err := configureLogging(os.Stderr, os.Getenv("LOG_LEVEL")); err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		return runServe()
 	}
@@ -34,6 +40,32 @@ func run(args []string) error {
 		return runCreateAdmin(args[1:])
 	default:
 		return fmt.Errorf("unknown command %q (expected serve or create-admin)", args[0])
+	}
+}
+
+// configureLogging makes a text slog logger on w the process default. Empty
+// level means info; accepted levels are debug, info, warn and error.
+func configureLogging(w io.Writer, rawLevel string) error {
+	level, err := parseLogLevel(rawLevel)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level})))
+	return nil
+}
+
+func parseLogLevel(raw string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "info":
+		return slog.LevelInfo, nil
+	case "debug":
+		return slog.LevelDebug, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return 0, fmt.Errorf("parse LOG_LEVEL: unknown level %q (expected debug, info, warn or error)", raw)
 	}
 }
 
@@ -65,6 +97,7 @@ func runCreateAdmin(args []string) error {
 	}
 	defer application.Close()
 
+	slog.Info("creating admin", "command", "create-admin")
 	user, err := application.CreateAdmin(ctx, *email, password)
 	if err != nil {
 		if errors.Is(err, domain.ErrConflict) {
@@ -102,17 +135,20 @@ func runServe() error {
 
 	go func() {
 		<-shutdown
+		slog.Info("shutdown requested", "timeout", 10*time.Second)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {
-			log.Printf("shutdown: %v", err)
+			slog.Error("shutdown failed", "error", err)
 		}
 	}()
 
-	log.Printf("listening on %s", addr)
+	slog.Info("listening", "addr", addr, "db_path", cfg.DBPath, "upload_dir", cfg.UploadDir,
+		"session_ttl", cfg.SessionTTL, "cookie_secure", cfg.CookieSecure)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	slog.Info("server stopped")
 	return nil
 }
 

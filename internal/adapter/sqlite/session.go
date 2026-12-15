@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"biblio-oggetto/internal/domain"
@@ -18,6 +19,7 @@ func NewSessionRepo(db *sql.DB) *SessionRepo {
 }
 
 func (r *SessionRepo) Create(ctx context.Context, tokenHash, userID string, expiresAt time.Time) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "SessionRepo", "method", "Create")
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
 		tokenHash, userID, formatTime(expiresAt),
@@ -26,6 +28,7 @@ func (r *SessionRepo) Create(ctx context.Context, tokenHash, userID string, expi
 }
 
 func (r *SessionRepo) ByTokenHash(ctx context.Context, tokenHash string) (domain.Session, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "SessionRepo", "method", "ByTokenHash")
 	var (
 		session   domain.Session
 		expiresAt string
@@ -44,6 +47,7 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, tokenHash string) (domain
 }
 
 func (r *SessionRepo) Delete(ctx context.Context, tokenHash string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "SessionRepo", "method", "Delete")
 	result, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
 	if err != nil {
 		return mapError(err)
@@ -59,11 +63,13 @@ func (r *SessionRepo) Delete(ctx context.Context, tokenHash string) error {
 }
 
 func (r *SessionRepo) DeleteByUser(ctx context.Context, userID string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "SessionRepo", "method", "DeleteByUser")
 	_, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	return mapError(err)
 }
 
 func (r *SessionRepo) DeleteExpired(ctx context.Context, now time.Time) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "SessionRepo", "method", "DeleteExpired")
 	_, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, formatTime(now))
 	return mapError(err)
 }

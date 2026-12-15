@@ -51,9 +51,14 @@ go build -o server ./cmd/server
 | `UPLOAD_DIR` | `./static` | Root for uploaded photos |
 | `SESSION_TTL` | `24h` | Session lifetime |
 | `COOKIE_SECURE` | `false` | Set the session cookie `Secure` flag |
+| `LOG_LEVEL` | `info` | Log verbosity: `debug`, `info`, `warn` or `error` |
 | `ADMIN_PASSWORD` | — | Required only by `create-admin` |
 
 Set `COOKIE_SECURE=true` when serving over HTTPS.
+
+Logs are written to stderr as `slog` text lines. `info` records state changes
+and one access line per request; `debug` adds lookups, cache and storage
+details, and never records passwords, session tokens or proposal tokens.
 
 ## HTTP API
 

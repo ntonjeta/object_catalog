@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -52,18 +53,22 @@ func (a *Auth) CreateAdmin(ctx context.Context, email, password string) (domain.
 	if err := a.users.Create(ctx, user); err != nil {
 		return domain.User{}, err
 	}
+	slog.InfoContext(ctx, "admin created", "user_id", user.ID)
 	return user, nil
 }
 
 func (a *Auth) Login(ctx context.Context, email, password string) (domain.User, string, time.Time, error) {
+	slog.DebugContext(ctx, "login attempt")
 	user, err := a.users.ByEmail(ctx, domain.NormalizeEmail(email))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
+			slog.WarnContext(ctx, "login rejected", "reason", "unknown email")
 			return domain.User{}, "", time.Time{}, fmt.Errorf("%w: invalid email or password", domain.ErrUnauthorized)
 		}
 		return domain.User{}, "", time.Time{}, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+		slog.WarnContext(ctx, "login rejected", "reason", "wrong password", "user_id", user.ID)
 		return domain.User{}, "", time.Time{}, fmt.Errorf("%w: invalid email or password", domain.ErrUnauthorized)
 	}
 	token, hash, err := newToken()
@@ -77,6 +82,7 @@ func (a *Auth) Login(ctx context.Context, email, password string) (domain.User, 
 	if err := a.sessions.Create(ctx, hash, user.ID, expiresAt); err != nil {
 		return domain.User{}, "", time.Time{}, err
 	}
+	slog.InfoContext(ctx, "login succeeded", "user_id", user.ID, "expires_at", expiresAt)
 	return user, token, expiresAt, nil
 }
 
@@ -92,6 +98,7 @@ func (a *Auth) Authenticate(ctx context.Context, token string) (domain.User, err
 		return domain.User{}, err
 	}
 	if !session.ExpiresAt.After(time.Now().UTC()) {
+		slog.DebugContext(ctx, "session expired", "user_id", session.UserID, "expires_at", session.ExpiresAt)
 		if err := a.sessions.Delete(ctx, hashToken(token)); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return domain.User{}, err
 		}
@@ -114,6 +121,7 @@ func (a *Auth) Logout(ctx context.Context, token string) error {
 	if err := a.sessions.Delete(ctx, hashToken(token)); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
+	slog.DebugContext(ctx, "session deleted by logout")
 	return nil
 }
 
@@ -127,6 +135,7 @@ func (a *Auth) ChangePassword(ctx context.Context, userID, currentPassword, newP
 		return "", time.Time{}, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)); err != nil {
+		slog.WarnContext(ctx, "password change rejected", "user_id", userID, "reason", "current password incorrect")
 		return "", time.Time{}, fmt.Errorf("%w: current password is incorrect", domain.ErrUnauthorized)
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
@@ -147,11 +156,16 @@ func (a *Auth) ChangePassword(ctx context.Context, userID, currentPassword, newP
 	if err := a.sessions.Create(ctx, tokenHash, userID, expiresAt); err != nil {
 		return "", time.Time{}, err
 	}
+	slog.InfoContext(ctx, "password changed, other sessions revoked", "user_id", userID)
 	return token, expiresAt, nil
 }
 
 func (a *Auth) DeleteAccount(ctx context.Context, userID string) error {
-	return a.users.Delete(ctx, userID)
+	if err := a.users.Delete(ctx, userID); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "account deleted", "user_id", userID)
+	return nil
 }
 
 func newToken() (token, tokenHash string, err error) {

@@ -1,8 +1,9 @@
 package httpapi
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"biblio-oggetto/internal/usecase"
 )
@@ -70,14 +71,15 @@ func (s *Server) Handler() http.Handler {
 	s.registerStatic(mux)
 	mux.HandleFunc("/", s.notFound)
 
-	return s.recoverPanics(mux)
+	return s.logRequests(s.recoverPanics(mux))
 }
 
 func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				log.Printf("panic serving %s %s: %v", r.Method, r.URL.Path, recovered)
+				slog.Error("panic serving request", "method", r.Method, "path", r.URL.Path,
+					"panic", recovered, "stack", string(debug.Stack()))
 				writeError(w, errInternal)
 			}
 		}()

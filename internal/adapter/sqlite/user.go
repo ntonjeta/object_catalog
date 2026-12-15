@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"biblio-oggetto/internal/domain"
 )
@@ -17,6 +18,7 @@ func NewUserRepo(db *sql.DB) *UserRepo {
 }
 
 func (r *UserRepo) Create(ctx context.Context, user domain.User) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "Create")
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)`,
 		user.ID, user.Email, user.PasswordHash, formatTime(user.CreatedAt),
@@ -25,14 +27,17 @@ func (r *UserRepo) Create(ctx context.Context, user domain.User) error {
 }
 
 func (r *UserRepo) ByEmail(ctx context.Context, email string) (domain.User, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "ByEmail")
 	return r.byField(ctx, "email", email)
 }
 
 func (r *UserRepo) ByID(ctx context.Context, id string) (domain.User, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "ByID")
 	return r.byField(ctx, "id", id)
 }
 
 func (r *UserRepo) byField(ctx context.Context, field, value string) (domain.User, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "byField")
 	query := `SELECT id, email, password_hash, created_at FROM users WHERE ` + field + ` = ?`
 	var (
 		user      domain.User
@@ -52,6 +57,7 @@ func (r *UserRepo) byField(ctx context.Context, field, value string) (domain.Use
 }
 
 func (r *UserRepo) UpdatePassword(ctx context.Context, id, passwordHash string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "UpdatePassword")
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, id,
 	)
@@ -69,6 +75,7 @@ func (r *UserRepo) UpdatePassword(ctx context.Context, id, passwordHash string) 
 }
 
 func (r *UserRepo) Delete(ctx context.Context, id string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "UserRepo", "method", "Delete")
 	result, err := r.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 	if err != nil {
 		return mapError(err)

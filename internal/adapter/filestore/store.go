@@ -8,6 +8,7 @@ import (
 	"image"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -56,6 +57,7 @@ func New(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	slog.Info("photo store ready", "kind", "public", "dir", dir)
 	return &Store{dir: dir, formats: publicFormats, formatsText: "JPEG, PNG, or WebP"}, nil
 }
 
@@ -66,6 +68,7 @@ func NewPrivate(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	slog.Info("photo store ready", "kind", "private", "dir", dir)
 	return &Store{dir: dir, formats: privateFormats, formatsText: "JPEG or PNG"}, nil
 }
 
@@ -97,9 +100,11 @@ func (s *Store) Save(ctx context.Context, upload usecase.PhotoUpload) (string, e
 		return "", fmt.Errorf("read photo: %w", err)
 	}
 	if len(data) == 0 {
+		slog.DebugContext(ctx, "photo rejected", "reason", "empty")
 		return "", fmt.Errorf("%w: photo is empty", domain.ErrInvalid)
 	}
 	if len(data) > usecase.MaxPhotoBytes {
+		slog.DebugContext(ctx, "photo rejected", "reason", "too large", "bytes", len(data))
 		return "", fmt.Errorf("%w: photo must be at most %d bytes", domain.ErrInvalid, usecase.MaxPhotoBytes)
 	}
 	extension, err := s.imageExtension(data)
@@ -127,6 +132,7 @@ func (s *Store) Save(ctx context.Context, upload usecase.PhotoUpload) (string, e
 		os.Remove(path)
 		return "", fmt.Errorf("close photo: %w", err)
 	}
+	slog.DebugContext(ctx, "photo saved", "file", name, "bytes", len(data))
 	return name, nil
 }
 
@@ -141,11 +147,13 @@ func (s *Store) Open(ctx context.Context, fileName string) (io.ReadSeekCloser, e
 	}
 	file, err := os.Open(filepath.Join(s.dir, name))
 	if errors.Is(err, os.ErrNotExist) {
+		slog.DebugContext(ctx, "photo missing", "file", name)
 		return nil, fmt.Errorf("%w: photo does not exist", domain.ErrNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open photo: %w", err)
 	}
+	slog.DebugContext(ctx, "photo opened", "file", name)
 	return file, nil
 }
 
@@ -157,9 +165,14 @@ func (s *Store) Delete(ctx context.Context, fileName string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(filepath.Join(s.dir, name)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			slog.DebugContext(ctx, "photo already absent", "file", name)
+			return nil
+		}
 		return fmt.Errorf("delete photo: %w", err)
 	}
+	slog.DebugContext(ctx, "photo deleted", "file", name)
 	return nil
 }
 
@@ -175,6 +188,7 @@ func (s *Store) imageExtension(data []byte) (string, error) {
 	contentType := http.DetectContentType(data)
 	expected, ok := s.formats[contentType]
 	if !ok {
+		slog.Debug("photo rejected", "reason", "unsupported content type", "content_type", contentType)
 		return "", fmt.Errorf("%w: photo must be %s", domain.ErrInvalid, s.formatsText)
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
