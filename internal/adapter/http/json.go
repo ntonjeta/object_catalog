@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -32,14 +32,14 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Printf("encode response: %v", err)
+		slog.Error("encode response failed", "error", err)
 	}
 }
 
 func writeError(w http.ResponseWriter, err error) {
 	status, code, message := httpStatus(err)
 	if status == http.StatusInternalServerError {
-		log.Printf("internal error: %v", err)
+		slog.Error("internal error", "status", status, "error", err)
 		message = "internal server error"
 	}
 	writeJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
@@ -96,11 +96,15 @@ func trimSentinel(message, sentinel string) string {
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	decoder := json.NewDecoder(r.Body)
+	// Decode errors can echo body fragments, which may hold passwords, so the
+	// log records only the path and the reason.
 	if err := decoder.Decode(destination); err != nil {
+		slog.Debug("request body rejected", "path", r.URL.Path, "reason", "body is not valid JSON")
 		writeError(w, fmt.Errorf("%w: body must be valid JSON", domain.ErrInvalid))
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		slog.Debug("request body rejected", "path", r.URL.Path, "reason", "body has more than one JSON value")
 		writeError(w, fmt.Errorf("%w: body must contain a single JSON value", domain.ErrInvalid))
 		return false
 	}

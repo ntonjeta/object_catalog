@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -39,6 +40,7 @@ type App struct {
 }
 
 func New(ctx context.Context, cfg Config) (*App, error) {
+	slog.DebugContext(ctx, "building application", "db_path", cfg.DBPath, "upload_dir", cfg.UploadDir)
 	if cfg.DBPath == "" {
 		return nil, fmt.Errorf("database path is required")
 	}
@@ -69,6 +71,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		db.Close()
 		return nil, err
 	}
+	slog.DebugContext(ctx, "proposal challenges ready", "difficulty", challengeDifficulty, "ttl", challengeTTL)
 
 	users := sqlite.NewUserRepo(db)
 	sessions := sqlite.NewSessionRepo(db)
@@ -85,6 +88,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		UploadDir:    photos.Dir(),
 	}).Handler()
 
+	slog.InfoContext(ctx, "application ready", "db_path", cfg.DBPath, "upload_dir", photos.Dir())
 	return &App{
 		DB:         db,
 		Handler:    handler,
@@ -95,6 +99,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 }
 
 func (a *App) Close() error {
+	slog.Info("closing database")
 	return a.DB.Close()
 }
 

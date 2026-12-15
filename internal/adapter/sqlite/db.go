@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -13,6 +14,7 @@ import (
 )
 
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	slog.InfoContext(ctx, "opening database", "path", path)
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -31,11 +33,13 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 			db.Close()
 			return nil, fmt.Errorf("apply %q: %w", pragma, err)
 		}
+		slog.DebugContext(ctx, "database pragma applied", "pragma", pragma)
 	}
 	if err := migrate(ctx, db); err != nil {
 		db.Close()
 		return nil, err
 	}
+	slog.InfoContext(ctx, "database ready", "path", path)
 	return db, nil
 }
 
@@ -48,6 +52,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if err := ensureObjectColumns(ctx, db); err != nil {
 		return err
 	}
+	slog.DebugContext(ctx, "schema migrated", "statements", len(schema))
 	return backfillObjectImages(ctx, db)
 }
 
@@ -56,7 +61,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 // of the list (imported covers never join it). INSERT OR IGNORE plus the NOT
 // EXISTS guard make the statement rerunnable on every Open.
 func backfillObjectImages(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `
+	result, err := db.ExecContext(ctx, `
 		INSERT OR IGNORE INTO object_images (id, object_id, position, file_name, created_at)
 			SELECT lower(hex(randomblob(16))), o.id, 0, o.image_path, o.updated_at
 			FROM objects o
@@ -66,6 +71,9 @@ func backfillObjectImages(ctx context.Context, db *sql.DB) error {
 				AND NOT EXISTS (SELECT 1 FROM object_images oi WHERE oi.object_id = o.id)`)
 	if err != nil {
 		return fmt.Errorf("backfill object images: %w", err)
+	}
+	if backfilled, err := result.RowsAffected(); err == nil && backfilled > 0 {
+		slog.InfoContext(ctx, "backfilled object images from legacy cover paths", "rows", backfilled)
 	}
 	return nil
 }

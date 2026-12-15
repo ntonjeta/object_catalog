@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ func NewObjectRepo(db *sql.DB) *ObjectRepo {
 }
 
 func (r *ObjectRepo) Create(ctx context.Context, object domain.Object) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "Create")
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin object creation: %w", err)
@@ -58,6 +60,7 @@ func (r *ObjectRepo) Create(ctx context.Context, object domain.Object) error {
 }
 
 func (r *ObjectRepo) Update(ctx context.Context, object domain.Object) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "Update")
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin object update: %w", err)
@@ -90,6 +93,7 @@ func (r *ObjectRepo) Update(ctx context.Context, object domain.Object) error {
 }
 
 func (r *ObjectRepo) Delete(ctx context.Context, id string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "Delete")
 	result, err := r.db.ExecContext(ctx, `DELETE FROM objects WHERE id = ?`, id)
 	if err != nil {
 		return mapError(err)
@@ -105,6 +109,7 @@ func (r *ObjectRepo) Delete(ctx context.Context, id string) error {
 }
 
 func (r *ObjectRepo) ByID(ctx context.Context, id string) (domain.Object, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "ByID")
 	row := r.db.QueryRowContext(ctx, objectSelect+` WHERE o.id = ?`, id)
 	object, err := scanObject(row)
 	if err != nil {
@@ -124,6 +129,7 @@ func (r *ObjectRepo) ByID(ctx context.Context, id string) (domain.Object, error)
 }
 
 func (r *ObjectRepo) ByName(ctx context.Context, name string) (domain.Object, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "ByName")
 	rows, err := r.db.QueryContext(ctx,
 		objectSelect+` WHERE o.name = ? COLLATE NOCASE ORDER BY o.created_at ASC, o.id ASC LIMIT 2`,
 		name,
@@ -167,6 +173,7 @@ func (r *ObjectRepo) ByName(ctx context.Context, name string) (domain.Object, er
 }
 
 func (r *ObjectRepo) List(ctx context.Context, filter usecase.ObjectFilter) ([]domain.Object, int, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "List")
 	where, args := objectWhere(filter)
 
 	var total int
@@ -215,6 +222,7 @@ func (r *ObjectRepo) List(ctx context.Context, filter usecase.ObjectFilter) ([]d
 }
 
 func (r *ObjectRepo) tags(ctx context.Context, objectID string) ([]string, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "tags")
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT tag FROM object_tags WHERE object_id = ? ORDER BY tag`, objectID,
 	)
@@ -238,6 +246,7 @@ func (r *ObjectRepo) tags(ctx context.Context, objectID string) ([]string, error
 }
 
 func (r *ObjectRepo) Images(ctx context.Context, objectID string) ([]domain.ObjectImage, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "Images")
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, file_name FROM object_images WHERE object_id = ? ORDER BY position`, objectID,
 	)
@@ -263,6 +272,7 @@ func (r *ObjectRepo) Images(ctx context.Context, objectID string) ([]domain.Obje
 // ReplaceImages rewrites the whole image list for one object: positions are
 // renumbered from zero in slice order, inside a single transaction.
 func (r *ObjectRepo) ReplaceImages(ctx context.Context, objectID string, images []domain.ObjectImage) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ObjectRepo", "method", "ReplaceImages")
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin object images replacement: %w", err)

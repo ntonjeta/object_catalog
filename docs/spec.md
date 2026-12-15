@@ -308,7 +308,13 @@ Codes: `invalid_input` (400), `unauthorized` (401), `not_found` (404),
 | `UPLOAD_DIR` | `./static` | Root for uploaded photos |
 | `SESSION_TTL` | `24h` | Session lifetime |
 | `COOKIE_SECURE` | `false` | Set the session cookie `Secure` flag |
+| `LOG_LEVEL` | `info` | Log verbosity: `debug`, `info`, `warn` or `error` |
 | `ADMIN_PASSWORD` | — | Required only by `create-admin` |
+
+Logging uses `log/slog` text output on stderr. `info` records state changes
+(logins, catalog and proposal writes, storage failures) and one access line per
+request; `debug` adds lookups, rejected inputs and storage details. Passwords,
+session tokens and proposal tokens are never logged.
 
 Commands:
 

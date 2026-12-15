@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"math/bits"
 	"strconv"
 	"strings"
@@ -54,6 +55,7 @@ func (c *Challenges) Issue() (challenge string, difficulty int, err error) {
 		return "", 0, fmt.Errorf("generate challenge: %w", err)
 	}
 	payload := strconv.FormatInt(time.Now().Add(c.ttl).Unix(), 10) + "." + nonce
+	slog.Debug("proposal challenge issued", "difficulty", c.difficulty, "ttl", c.ttl)
 	return payload + "." + c.sign(payload), c.difficulty, nil
 }
 
@@ -62,6 +64,7 @@ func (c *Challenges) Issue() (challenge string, difficulty int, err error) {
 func (c *Challenges) Redeem(challenge, solution string) error {
 	separator := strings.LastIndexByte(challenge, '.')
 	if separator < 0 || !hmac.Equal([]byte(challenge[separator+1:]), []byte(c.sign(challenge[:separator]))) {
+		slog.Debug("proposal challenge rejected", "reason", "missing or invalid signature")
 		return fmt.Errorf("%w: challenge is missing or invalid", domain.ErrInvalid)
 	}
 	// The signature matched, so the payload has the shape Issue gave it.
@@ -73,9 +76,11 @@ func (c *Challenges) Redeem(challenge, solution string) error {
 	now := time.Now()
 	expiresAt := time.Unix(seconds, 0)
 	if !expiresAt.After(now) {
+		slog.Debug("proposal challenge rejected", "reason", "expired")
 		return fmt.Errorf("%w: challenge has expired", domain.ErrInvalid)
 	}
 	if len(solution) > maxSolutionLength || !solves(challenge, solution, c.difficulty) {
+		slog.Debug("proposal challenge rejected", "reason", "wrong solution")
 		return fmt.Errorf("%w: challenge solution is wrong", domain.ErrInvalid)
 	}
 
@@ -87,9 +92,11 @@ func (c *Challenges) Redeem(challenge, solution string) error {
 		}
 	}
 	if _, used := c.redeemed[challenge]; used {
+		slog.Debug("proposal challenge rejected", "reason", "already used")
 		return fmt.Errorf("%w: challenge was already used", domain.ErrInvalid)
 	}
 	c.redeemed[challenge] = expiresAt
+	slog.Debug("proposal challenge redeemed", "redeemed_count", len(c.redeemed))
 	return nil
 }
 

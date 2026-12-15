@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -60,6 +61,7 @@ func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request, name string
 	}
 	file, err := os.Open(filepath.Join(s.uploadDir, fileName))
 	if err != nil {
+		slog.Debug("upload not found", "file", fileName)
 		writeError(w, errNotFoundRoute)
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"biblio-oggetto/internal/domain"
 	"biblio-oggetto/internal/usecase"
@@ -20,6 +21,7 @@ func NewProposalRepo(db *sql.DB) *ProposalRepo {
 }
 
 func (r *ProposalRepo) Create(ctx context.Context, proposal domain.Proposal) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "Create")
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO proposals (id, token_hash, name, description, photo_file, status, created_at, decided_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -31,6 +33,7 @@ func (r *ProposalRepo) Create(ctx context.Context, proposal domain.Proposal) err
 
 // Update writes the decision; the submitted content never changes.
 func (r *ProposalRepo) Update(ctx context.Context, proposal domain.Proposal) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "Update")
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE proposals SET status = ?, decided_at = ? WHERE id = ?`,
 		string(proposal.Status), formatOptionalTime(proposal.DecidedAt), proposal.ID,
@@ -49,6 +52,7 @@ func (r *ProposalRepo) Update(ctx context.Context, proposal domain.Proposal) err
 }
 
 func (r *ProposalRepo) Delete(ctx context.Context, id string) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "Delete")
 	result, err := r.db.ExecContext(ctx, `DELETE FROM proposals WHERE id = ?`, id)
 	if err != nil {
 		return mapError(err)
@@ -64,15 +68,18 @@ func (r *ProposalRepo) Delete(ctx context.Context, id string) error {
 }
 
 func (r *ProposalRepo) ByID(ctx context.Context, id string) (domain.Proposal, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "ByID")
 	return scanProposal(r.db.QueryRowContext(ctx, proposalSelect+` WHERE id = ?`, id))
 }
 
 func (r *ProposalRepo) ByTokenHash(ctx context.Context, tokenHash string) (domain.Proposal, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "ByTokenHash")
 	return scanProposal(r.db.QueryRowContext(ctx, proposalSelect+` WHERE token_hash = ?`, tokenHash))
 }
 
 // List returns one page of proposals, newest first, and the total match count.
 func (r *ProposalRepo) List(ctx context.Context, filter usecase.ProposalFilter) ([]domain.Proposal, int, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ProposalRepo", "method", "List")
 	clause := ""
 	args := make([]any, 0, 3)
 	if filter.Status != "" {

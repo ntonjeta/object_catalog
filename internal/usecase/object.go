@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -116,6 +117,8 @@ func (uc *Objects) Create(ctx context.Context, input CreateObjectInput) (domain.
 		}
 		return domain.Object{}, err
 	}
+	slog.InfoContext(ctx, "object created", "object_id", id, "category_id", categoryLogID(category),
+		"tags", len(tags), "uploaded_photo", uploadedPhoto)
 	return object, nil
 }
 
@@ -196,6 +199,8 @@ func (uc *Objects) Update(ctx context.Context, id string, input UpdateObjectInpu
 		uc.deletePhoto(ctx, newImagePath)
 		return domain.Object{}, err
 	}
+	slog.InfoContext(ctx, "object updated", "object_id", object.ID, "uploaded_photo", newImagePath != "",
+		"photo_removed", input.RemovePhoto, "images", len(images))
 	if !imageListsEqual(oldImages, images) {
 		if err := uc.objects.ReplaceImages(ctx, object.ID, images); err != nil {
 			// The cover row is already committed, so every file this call
@@ -252,6 +257,7 @@ func (uc *Objects) AddImages(ctx context.Context, objectID string, uploads []Pho
 		return domain.Object{}, err
 	}
 	object.Images = images
+	slog.InfoContext(ctx, "object images added", "object_id", objectID, "added", len(uploads), "images", len(images))
 	if len(oldImages) == 0 && len(images) > 0 && images[0].FileName != oldImagePath {
 		object.ImagePath = images[0].FileName
 		object.UpdatedAt = time.Now().UTC()
@@ -308,6 +314,7 @@ func (uc *Objects) RemoveImage(ctx context.Context, objectID, imageID string) (d
 		}
 	}
 	object.Images = rest
+	slog.InfoContext(ctx, "object image removed", "object_id", objectID, "image_id", imageID, "images", len(rest))
 	for _, fileName := range removedImageFiles(oldImagePath, oldImages, object.ImagePath, rest) {
 		uc.deletePhoto(ctx, fileName)
 	}
@@ -346,6 +353,7 @@ func (uc *Objects) ReorderImages(ctx context.Context, objectID string, orderedID
 		return domain.Object{}, err
 	}
 	object.Images = ordered
+	slog.InfoContext(ctx, "object images reordered", "object_id", objectID, "images", len(ordered))
 	if len(ordered) > 0 && ordered[0].FileName != object.ImagePath {
 		object.ImagePath = ordered[0].FileName
 		object.UpdatedAt = time.Now().UTC()
@@ -357,6 +365,7 @@ func (uc *Objects) ReorderImages(ctx context.Context, objectID string, orderedID
 }
 
 func (uc *Objects) Get(ctx context.Context, id string) (domain.Object, error) {
+	slog.DebugContext(ctx, "object requested", "object_id", id)
 	object, err := uc.objects.ByID(ctx, id)
 	if err != nil {
 		return domain.Object{}, err
@@ -391,6 +400,7 @@ func (uc *Objects) SetBusy(ctx context.Context, id string, input SetObjectBusyIn
 	if err := uc.objects.Update(ctx, object); err != nil {
 		return domain.Object{}, err
 	}
+	slog.InfoContext(ctx, "object busy status set", "object_id", id, "busy", object.Busy)
 	activityType := domain.ActivityObjectBusy
 	detail := "busy until " + formatOptionalTime(object.BusyUntil)
 	if !input.Busy {
@@ -411,6 +421,7 @@ func recordActivity(ctx context.Context, repo ActivityRepository, activityType d
 	if err != nil {
 		return fmt.Errorf("generate activity id: %w", err)
 	}
+	slog.DebugContext(ctx, "activity recorded", "type", activityType, "object_id", objectID)
 	return repo.Create(ctx, domain.Activity{
 		ID:        id,
 		Type:      activityType,
@@ -437,6 +448,7 @@ func (uc *Objects) Delete(ctx context.Context, id string) error {
 	if err := uc.objects.Delete(ctx, id); err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "object deleted", "object_id", id, "images", len(object.Images))
 	uc.deletePhoto(ctx, object.ImagePath)
 	for _, image := range object.Images {
 		if image.FileName != object.ImagePath {
@@ -470,6 +482,8 @@ func (uc *Objects) List(ctx context.Context, input ListObjectsInput) ([]domain.O
 	for i := range objects {
 		normalizeBusy(&objects[i], now)
 	}
+	slog.DebugContext(ctx, "objects listed", "returned", len(objects), "total", total,
+		"limit", input.Limit, "offset", input.Offset, "category_filter", input.Category != "", "tag_filter", input.Tag != "")
 	return objects, total, nil
 }
 
@@ -496,7 +510,18 @@ func (uc *Objects) deletePhoto(ctx context.Context, path string) {
 	if path == "" {
 		return
 	}
-	_ = uc.photos.Delete(ctx, path)
+	if err := uc.photos.Delete(ctx, path); err != nil {
+		slog.WarnContext(ctx, "photo cleanup failed", "file", path, "error", err)
+		return
+	}
+	slog.DebugContext(ctx, "photo deleted", "file", path)
+}
+
+func categoryLogID(category *domain.Category) string {
+	if category == nil {
+		return ""
+	}
+	return category.ID
 }
 
 // imageListsEqual compares image lists by id and file name.

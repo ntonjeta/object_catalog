@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"biblio-oggetto/internal/domain"
 	"biblio-oggetto/internal/usecase"
@@ -18,6 +19,7 @@ func NewActivityRepo(db *sql.DB) *ActivityRepo {
 }
 
 func (r *ActivityRepo) Create(ctx context.Context, activity domain.Activity) error {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ActivityRepo", "method", "Create")
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO activities (id, type, object_id, actor_id, detail, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
@@ -28,6 +30,7 @@ func (r *ActivityRepo) Create(ctx context.Context, activity domain.Activity) err
 }
 
 func (r *ActivityRepo) List(ctx context.Context, filter usecase.ActivityFilter) ([]domain.Activity, int, error) {
+	slog.DebugContext(ctx, "sqlite repo call", "repo", "ActivityRepo", "method", "List")
 	const base = `FROM activities a`
 	clause := ""
 	args := make([]any, 0, 1)

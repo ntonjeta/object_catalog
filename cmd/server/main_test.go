@@ -1,9 +1,46 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestParseLogLevel(t *testing.T) {
+	tests := map[string]slog.Level{
+		"":      slog.LevelInfo,
+		"info":  slog.LevelInfo,
+		"DEBUG": slog.LevelDebug,
+		" warn": slog.LevelWarn,
+		"error": slog.LevelError,
+	}
+	for raw, want := range tests {
+		got, err := parseLogLevel(raw)
+		if err != nil || got != want {
+			t.Fatalf("parseLogLevel(%q) = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	if _, err := parseLogLevel("verbose"); err == nil {
+		t.Fatal("parseLogLevel(verbose) succeeded, want error")
+	}
+}
+
+func TestConfigureLoggingFiltersDebug(t *testing.T) {
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	var out bytes.Buffer
+	if err := configureLogging(&out, "info"); err != nil {
+		t.Fatalf("configureLogging: %v", err)
+	}
+	slog.Debug("hidden debug line")
+	slog.Info("visible info line")
+	if strings.Contains(out.String(), "hidden debug line") || !strings.Contains(out.String(), "visible info line") {
+		t.Fatalf("unexpected log output at info level: %q", out.String())
+	}
+}
 
 func TestRunCreateAdmin(t *testing.T) {
 	t.Setenv("DB_PATH", filepath.Join(t.TempDir(), "catalog.db"))
